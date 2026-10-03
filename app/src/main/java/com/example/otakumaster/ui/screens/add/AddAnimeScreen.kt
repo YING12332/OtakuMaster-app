@@ -134,11 +134,11 @@ fun AddAnimeScreen(
                                             )
 
                                             // 2) 插入状态事件：想看 + 时间=createdAt
-                                            statusRepo.addEvent(
-                                                animeId = anime.id,
-                                                status = "plan",
-                                                changedAt = createdAt
-                                            )
+//                                            statusRepo.addEvent(
+//                                                animeId = anime.id,
+//                                                status = "plan",
+//                                                changedAt = createdAt
+//                                            )
                                             statusRepo.addEvent(
                                                 animeId = anime.id,
                                                 status = event,
