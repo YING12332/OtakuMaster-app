@@ -2,8 +2,10 @@ package com.example.otakumaster.ui.screens.detail
 
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -13,9 +15,16 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.ArrowBackIosNew
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Divider
 import androidx.compose.material3.DropdownMenu
@@ -23,6 +32,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -38,17 +49,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.example.otakumaster.OtakuMasterApp
 import com.example.otakumaster.data.db.entities.AnimeEntity
 import com.example.otakumaster.data.db.entities.AnimeSeriesEntity
+import com.example.otakumaster.data.db.entities.AnimeStatusEventEntity
 import com.example.otakumaster.data.query.AnimeQueryParams
 import com.example.otakumaster.data.query.AnimeScope
 import com.example.otakumaster.ui.components.SeriesQueryCard
+import com.example.otakumaster.ui.theme.OtakuPrimary
 import com.example.otakumaster.utils.CopyToClipboard.copyTextToClipboard
 import com.example.otakumaster.utils.TimeUtils.formatDate
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -56,13 +72,14 @@ import kotlinx.coroutines.withContext
 /**
  * AnimeDetailScreen：番剧详情页
  * - 顶部：状态下拉菜单（移动到 想看/在看/看完/弃番）
- * - 编辑：按钮文字 编辑↔取消；取消会回滚编辑内容
- * - 编辑模式下：允许删除（软删除 + 二次确认）
+ * - 顶部：编辑↔保存；保存成功后退出编辑模式
+ * - 编辑模式下：底部提供删除（软删除 + 二次确认）和取消（回滚未保存内容）
  * - 信息顺序：标题、标签、简介、添加时间、系列
  *   - 无系列：显示“添加到系列”按钮（不需要编辑模式）
  *   - 有系列：显示系列名；要修改系列必须进入编辑模式
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class,
+@OptIn(
+    ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class,
     ExperimentalFoundationApi::class
 )
 @Composable
@@ -74,6 +91,7 @@ fun AnimeDetailScreen(
     val app = context.applicationContext as OtakuMasterApp
     val animeRepo = app.animeRepository
     val seriesRepo = app.animeSeriesRepository
+    val statusEventRepo = remember(app) { app.animeStatusEventRepository }
     val scope = rememberCoroutineScope()
 
     fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
@@ -108,6 +126,8 @@ fun AnimeDetailScreen(
     var isDeleting by remember { mutableStateOf(false) }
     var isChangingStatus by remember { mutableStateOf(false) }
 
+    var showTraceCard by remember { mutableStateOf(false) }
+
     suspend fun reload() {
         isLoading = true
         loadError = null
@@ -126,7 +146,7 @@ fun AnimeDetailScreen(
                 seriesName = withContext(Dispatchers.IO) {
                     a.seriesId?.let { sid -> seriesRepo.getActiveById(sid)?.name }
                 }
-                seriesId=a.seriesId
+                seriesId = a.seriesId
             } else {
                 seriesName = null
             }
@@ -145,6 +165,40 @@ fun AnimeDetailScreen(
             editTitle = it.title
             editDesc = it.description
             editTags = it.tags.toSet()
+        }
+    }
+
+    // 保存标题、简介和标签；失败时保留编辑模式和输入内容，便于重试。
+    fun saveEdit() {
+        val current = anime ?: return
+        if (!isEditing || isLoading || isSaving || isDeleting || isChangingStatus) return
+        val newTitle = editTitle.trim()
+        if (newTitle.isEmpty()) {
+            toast("标题不能为空")
+            return
+        }
+        // 在启动后台写入前固定本次提交的数据，避免异步读取可变的编辑状态。
+        val updated = current.copy(
+            title = newTitle,
+            description = editDesc.trim(),
+            tags = editTags.toList()
+        )
+        isSaving = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    animeRepo.updateAnime(updated)
+                }
+                toast("已保存")
+                isEditing = false
+                reload()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                toast("保存失败：${e.message ?: "未知错误"}")
+            } finally {
+                isSaving = false
+            }
         }
     }
 
@@ -179,10 +233,16 @@ fun AnimeDetailScreen(
             TopAppBar(
                 title = { Text("番剧详情") },
                 navigationIcon = {
-                    TextButton(
+                    IconButton(
                         enabled = !isSaving && !isDeleting && !isChangingStatus,
                         onClick = { navController.popBackStack() }
-                    ) { Text("返回") }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ArrowBackIosNew,
+                            contentDescription = null
+//                            tint = OtakuPrimary
+                        )
+                    }
                 },
                 actions = {
                     // ① 状态下拉（放顶部）
@@ -221,13 +281,32 @@ fun AnimeDetailScreen(
                         }
                     }
 
-                    // ② 编辑/取消（按你要求：编辑时文字变取消，再点取消编辑）
+                    // 查看当前番剧的全部状态历史，状态写入完成后才允许打开。
+                    IconButton(
+                        enabled = anime != null && !isLoading && !isDeleting && !isChangingStatus,
+                        onClick = { showTraceCard = true }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AccessTime,
+                            contentDescription = "查看状态历史",
+                            tint = OtakuPrimary,
+                            modifier = Modifier
+                                .width(35.dp)
+                                .height(35.dp)
+                                .padding(5.dp)
+                        )
+                    }
+
+                    // 顶部负责进入编辑和保存；取消操作移至底部。
                     TextButton(
-                        enabled = anime != null && !isSaving && !isDeleting && !isChangingStatus,
+                        enabled = anime != null && !isLoading && !isSaving && !isDeleting &&
+                            !isChangingStatus && (!isEditing || editTitle.trim().isNotEmpty()),
                         onClick = {
-                            if (!isEditing) isEditing = true else cancelEdit()
+                            if (!isEditing) isEditing = true else saveEdit()
                         }
-                    ) { Text(if (isEditing) "取消" else "编辑") }
+                    ) {
+                        Text(if (isSaving) "保存中…" else if (isEditing) "保存" else "编辑")
+                    }
                 },
                 windowInsets = WindowInsets(0)
             )
@@ -267,8 +346,11 @@ fun AnimeDetailScreen(
                                 Text(
                                     text = a.title,
                                     style = MaterialTheme.typography.titleLarge,
-                                    modifier = Modifier.combinedClickable(onLongClick = { copyTextToClipboard(context,
-                                        a.title.ifBlank { "" })},onClick={})
+                                    modifier = Modifier.combinedClickable(onLongClick = {
+                                        copyTextToClipboard(
+                                            context,
+                                            a.title.ifBlank { "" })
+                                    }, onClick = {})
                                 )
                             } else {
                                 OutlinedTextField(
@@ -341,10 +423,13 @@ fun AnimeDetailScreen(
                                 Text("简介", style = MaterialTheme.typography.titleSmall)
                                 val displayDesc = a.description.ifBlank { "目前没有简介哦" }
                                 Text(
-                                    text=displayDesc,
+                                    text = displayDesc,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.combinedClickable(onLongClick = { copyTextToClipboard(context,
-                                        a.description.ifBlank { "" })},onClick={})
+                                    modifier = Modifier.combinedClickable(onLongClick = {
+                                        copyTextToClipboard(
+                                            context,
+                                            a.description.ifBlank { "" })
+                                    }, onClick = {})
                                 )
                             } else {
                                 OutlinedTextField(
@@ -379,7 +464,7 @@ fun AnimeDetailScreen(
                                 if (isEditing) {
                                     TextButton(
                                         enabled = !isSaving,
-                                        onClick = { showSeriesPicker=true}
+                                        onClick = { showSeriesPicker = true }
                                     ) { Text("修改系列") }
                                 }
                             } else {
@@ -390,11 +475,11 @@ fun AnimeDetailScreen(
                                 )
                                 TextButton(
                                     enabled = !isSaving,
-                                    onClick = { showSeriesPicker=true }
+                                    onClick = { showSeriesPicker = true }
                                 ) { Text("添加到系列") }
                             }
 
-                            // 编辑模式操作区：删除 + 保存
+                            // 编辑模式操作区：删除 + 取消；保存由顶部按钮执行。
                             if (isEditing) {
                                 Spacer(Modifier.height(6.dp))
                                 Row(
@@ -407,41 +492,15 @@ fun AnimeDetailScreen(
                                     ) { Text("删除", color = MaterialTheme.colorScheme.error) }
 
                                     TextButton(
-                                        enabled = !isSaving && editTitle.trim().isNotEmpty(),
-                                        onClick = {
-                                            val newTitle = editTitle.trim()
-                                            if (newTitle.isEmpty()) {
-                                                toast("标题不能为空")
-                                                return@TextButton
-                                            }
-                                            isSaving = true
-                                            scope.launch {
-                                                try {
-                                                    withContext(Dispatchers.IO) {
-                                                        animeRepo.updateAnime(
-                                                            a.copy(
-                                                                title = newTitle,
-                                                                description = editDesc.trim(),
-                                                                tags = editTags.toList()
-                                                            )
-                                                        )
-                                                    }
-                                                    toast("已保存")
-                                                    isEditing = false
-                                                    reload()
-                                                } catch (e: Exception) {
-                                                    toast("保存失败：${e.message ?: "未知错误"}")
-                                                } finally {
-                                                    isSaving = false
-                                                }
-                                            }
-                                        }
-                                    ) { Text(if (isSaving) "保存中…" else "保存") }
+                                        enabled = !isSaving && !isDeleting && !isChangingStatus,
+                                        // 复用原顶部取消行为，退出编辑并恢复未保存的字段。
+                                        onClick = { cancelEdit() }
+                                    ) { Text("取消") }
                                 }
                             }
                         }
                     }
-                    AnimeTextDetail(animeId,true)
+                    AnimeTextDetail(animeId, true)
                 }
             }
         }
@@ -493,22 +552,24 @@ fun AnimeDetailScreen(
     SeriesQueryCard(
         visible = showSeriesPicker,
         repo = seriesRepo,
-        nowSeriesId=seriesId,
-        onDismiss = {showSeriesPicker = false},
-        onConfirm = {seriesEntity ->
+        nowSeriesId = seriesId,
+        onDismiss = { showSeriesPicker = false },
+        onConfirm = { seriesEntity ->
             scope.launch {
                 try {
-                    if (seriesEntity==null){
+                    if (seriesEntity == null) {
                         animeRepo.updateAnime(anime?.copy(seriesId = null) ?: return@launch)
-                    }else{
-                        animeRepo.updateAnime(anime?.copy(seriesId = seriesEntity.id) ?: return@launch)
+                    } else {
+                        animeRepo.updateAnime(
+                            anime?.copy(seriesId = seriesEntity.id) ?: return@launch
+                        )
                     }
-                }catch (e: Exception){
+                } catch (e: Exception) {
                     toast("保存系列失败")
                 }
                 reload()
             }
-            showSeriesPicker=false
+            showSeriesPicker = false
         }
     )
 
@@ -535,6 +596,107 @@ fun AnimeDetailScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showTagDialog = false }) { Text("取消") }
+            }
+        )
+    }
+
+    // ---------- 状态历史时间轴（最新记录在最上方） ----------
+    if (showTraceCard) {
+        // 状态限定在弹窗内，每次重新打开都会查询，避免展示上次的旧记录。
+        var events by remember(animeId) { mutableStateOf(emptyList<AnimeStatusEventEntity>()) }
+        var traceLoading by remember(animeId) { mutableStateOf(true) }
+        var traceError by remember(animeId) { mutableStateOf<String?>(null) }
+        var retryCount by remember(animeId) { mutableStateOf(0) }
+        val latestColor = MaterialTheme.colorScheme.primary
+        val nodeColor = MaterialTheme.colorScheme.outline
+        val lineColor = MaterialTheme.colorScheme.outlineVariant
+
+        LaunchedEffect(animeId, retryCount) {
+            traceLoading = true
+            traceError = null
+            try {
+                // 仓库已按 changedAt 倒序返回，不去重、不截断历史记录。
+                events = withContext(Dispatchers.IO) {
+                    statusEventRepo.timelineDesc(animeId)
+                }
+            } catch (e: CancellationException) {
+                // 关闭弹窗或切换番剧时正常取消，不当作加载失败。
+                throw e
+            } catch (e: Exception) {
+                traceError = "加载状态历史失败，请重试"
+            } finally {
+                traceLoading = false
+            }
+        }
+
+        AlertDialog(
+            onDismissRequest = { showTraceCard = false },
+            // 固定宽度，避免加载提示和时间轴列表的宽度不同。
+            modifier = Modifier.width(320.dp),
+            title = {  },
+            text = {
+                // 所有状态共用固定高度；窄屏或横屏时仍遵守父布局约束。
+                Box(
+                    modifier = Modifier.fillMaxWidth().height(400.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    when {
+                        traceLoading -> Text("正在加载状态历史…")
+                        traceError != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(traceError.orEmpty(), color = MaterialTheme.colorScheme.error)
+                            TextButton(onClick = { retryCount++ }) { Text("重试") }
+                        }
+                        events.isEmpty() -> Text("暂无状态变化记录")
+                        else -> LazyColumn(
+                            // 列表填满预留区域，记录增多时只滚动，不改变弹窗大小。
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                        itemsIndexed(events, key = { _, event -> event.id }) { index, event ->
+                            val isLatest = index == 0
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .drawBehind {
+                                        // 竖线连接各节点，首尾收口；节点高度随文字区域自适应。
+                                        val x = 6.dp.toPx()
+                                        val y = 10.dp.toPx()
+                                        val startY = if (isLatest) y else 0f
+                                        val endY = if (index == events.lastIndex) y else size.height
+                                        if (endY > startY) {
+                                            drawLine(
+                                                color = lineColor,
+                                                start = Offset(x, startY),
+                                                end = Offset(x, endY),
+                                                strokeWidth = 2.dp.toPx()
+                                            )
+                                        }
+                                        drawCircle(
+                                            color = if (isLatest) latestColor else nodeColor,
+                                            radius = 4.dp.toPx(),
+                                            center = Offset(x, y)
+                                        )
+                                    }
+                                    .padding(start = 24.dp, bottom = 20.dp)
+                            ) {
+                                Text(
+                                    text = event.status.toZhStatus() + if (isLatest) "（最新）" else "",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (isLatest) latestColor else MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = formatDate(event.changedAt),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+//                TextButton(onClick = { showTraceCard = false }) { Text("关闭") }
             }
         )
     }
