@@ -6,6 +6,8 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.otakumaster.data.db.dao.AnimeDao
 import com.example.otakumaster.data.db.dao.AnimeSeriesDao
 import com.example.otakumaster.data.db.dao.AnimeStatusEventDao
@@ -30,7 +32,7 @@ import com.example.otakumaster.data.db.entities.AppVersionEntity
         AnimeStatusEventEntity::class,  // 状态时间线表
         AnimeTextEntryEntity::class     // 文本表
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 2, to = 3),
@@ -54,6 +56,35 @@ abstract class OtakuDatabase : RoomDatabase() {
         private var INSTANCE: OtakuDatabase? = null
         // @Volatile：保证多线程下 INSTANCE 的可见性，防止拿到旧值
 
+        /**
+         * V5 -> V6
+         *
+         * 修复旧版本添加番剧时重复执行两次状态事件写入的问题。
+         *
+         * 旧版本产生的重复数据中：
+         * - id 不同
+         * - animeId 相同
+         * - status 相同
+         * - changedAt 相同
+         * - extraJson 相同
+         *
+         * 每组重复记录只保留一条，其余删除。
+         */
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    DELETE FROM anime_status_event
+                    WHERE id NOT IN (
+                        SELECT MIN(id)
+                        FROM anime_status_event
+                        GROUP BY animeId, status, changedAt, extraJson
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun get(context: Context): OtakuDatabase {
             return INSTANCE ?: synchronized(this) {
                 // synchronized：保证同一时间只有一个线程创建数据库
@@ -63,6 +94,7 @@ abstract class OtakuDatabase : RoomDatabase() {
                     "otaku_master.db"
                 )
 //                    .fallbackToDestructiveMigration()
+                    .addMigrations(MIGRATION_5_6)
                     .build()
                     .also { INSTANCE = it }
             }
