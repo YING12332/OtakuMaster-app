@@ -60,7 +60,7 @@ object BackupManifest {
     /**
      * 读取数据库元信息，用于导入前的兼容判断与排错。
      *
-     * - roomVersion：来自 @Database(version)
+     * * - roomVersion：当前数据库实际版本，通过 PRAGMA user_version 获取
      * - sqliteUserVersion：PRAGMA user_version
      * - journalMode：PRAGMA journal_mode
      * - schemaIdentityHash：room_master_table.identity_hash（如果存在）
@@ -84,8 +84,9 @@ object BackupManifest {
             null
         }
 
-        val roomVersion = OtakuDatabase::class.java.getAnnotation(Database::class.java)?.version ?: 0
-
+        //* - roomVersion：来自 @Database(version)
+//        val roomVersion = OtakuDatabase::class.java.getAnnotation(Database::class.java)?.version ?: 0
+        val roomVersion = sqliteUserVersion
         return BackupDatabaseInfo(
             name = BackupDatabaseSource.dbFile(context).name,
             roomVersion = roomVersion,
@@ -196,7 +197,12 @@ object BackupManifest {
                     roomVersion = dbObj.getInt("roomVersion"),
                     sqliteUserVersion = dbObj.getInt("sqliteUserVersion"),
                     journalMode = dbObj.getString("journalMode"),
-                    schemaIdentityHash = if (dbObj.has("schemaIdentityHash")) dbObj.optString("schemaIdentityHash", null) else null
+                    //schemaIdentityHash = if (dbObj.has("schemaIdentityHash")) dbObj.optString("schemaIdentityHash", null) else null
+                    schemaIdentityHash = if (dbObj.isNull("schemaIdentityHash")) {
+                        null
+                    } else {
+                        dbObj.optString("schemaIdentityHash")
+                    }
                 ),
                 statistics = BackupStatistics(
                     animeCount = statObj.getLong("animeCount"),
