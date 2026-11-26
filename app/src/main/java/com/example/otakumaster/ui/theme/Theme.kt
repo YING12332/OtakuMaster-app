@@ -180,6 +180,7 @@ fun OtakuMasterTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography,
+            shapes = OtakuMaterialShapes,
             content = content
         )
     }
