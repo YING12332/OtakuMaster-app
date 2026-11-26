@@ -155,13 +155,13 @@ fun HomeAnimeList(
                 Text(
                     text = "系列数:$seriesCount",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFF999999)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 androidx.compose.foundation.layout.Spacer(modifier = Modifier.width(32.dp))
                 Text(
                     text = "番剧数:$animeCount",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Color(0xFF999999)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

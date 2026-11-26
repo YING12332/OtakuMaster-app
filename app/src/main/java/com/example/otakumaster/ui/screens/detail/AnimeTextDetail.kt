@@ -109,7 +109,9 @@ fun AnimeTextDetail(
                 modifier = Modifier
                     .fillMaxWidth()
                     .combinedClickable(onClick = { copyTextToClipboard(context,if (animeTitle.isNotBlank()) "${item.content}   ——$animeTitle" else item.content) }, onLongClick = { showMenuId = item.id }),
-                colors = CardDefaults.cardColors(containerColor = lightAndDarkColor(lightColor = Color(0xFFFFFFFF), darkColor = Color(0xFF222222)))
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
             ) {
                 Column(
                     modifier = Modifier
@@ -128,7 +130,14 @@ fun AnimeTextDetail(
                             Text(text = "——$animeTitle", fontSize = 18.sp)
                         }
                     }
-                    Text(text = if (item.isEdited==1)"编辑于"+formatDate(item.timeAt) else formatDate(item.timeAt), fontSize = 12.sp, color = Color(0xFF999999))
+                    Text(
+                        text = if (item.isEdited == 1)
+                            "编辑于" + formatDate(item.timeAt)
+                        else
+                            formatDate(item.timeAt),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
 

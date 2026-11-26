@@ -126,7 +126,7 @@ fun HomeFilterBar(
                 val isSelected = tab == selectedTab//如果tab被选中则isSelected为真
                 Text(
                     text = tab.label,
-                    color = OtakuPrimary,
+                    color = MaterialTheme.colorScheme.primary,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                     modifier = Modifier.clickable { onTabChange(tab) })
                 //如果当前不是最后一个，则在text右边加空间
@@ -146,7 +146,7 @@ fun HomeFilterBar(
             Icon(
                 imageVector = Icons.Default.Shuffle,
                 contentDescription = null,
-                tint = OtakuPrimary,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
                     .width(20.dp)
                     .height(20.dp)
@@ -158,7 +158,11 @@ fun HomeFilterBar(
             Icon(
                 painter = painterResource(id = R.drawable.ic_fold),
                 contentDescription = "折叠",
-                tint = if (folded) OtakuPrimary else Color(0xFF888888),
+                tint = if (folded) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
                 modifier = Modifier
                     .width(20.dp)
                     .height(20.dp)

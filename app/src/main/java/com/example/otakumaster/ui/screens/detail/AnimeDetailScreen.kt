@@ -289,7 +289,7 @@ fun AnimeDetailScreen(
                         Icon(
                             imageVector = Icons.Default.AccessTime,
                             contentDescription = "查看状态历史",
-                            tint = OtakuPrimary,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
                                 .width(35.dp)
                                 .height(35.dp)

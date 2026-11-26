@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -83,11 +84,7 @@ fun EpisodeList(
                     .fillMaxWidth()
                     .padding(top = 5.dp, bottom = 5.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = lightAndDarkColor(
-                        lightColor = Color(
-                            0xFFFFFFFF
-                        ), darkColor = Color(0xFF222222)
-                    )
+                    containerColor = MaterialTheme.colorScheme.surface
                 )
             ) {
                 Column(
@@ -192,7 +189,9 @@ fun NumberButton(
             .width(if(buttonWidth>50.dp) 50.dp else buttonWidth)
             .height(30.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(OtakuPrimary.copy(alpha = 0.1f))
+            .background(
+                MaterialTheme.colorScheme.primaryContainer
+            )
             .clickable {
                 var episode: Int? = nowEpisode
                 if (episode != null) {

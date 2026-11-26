@@ -1,6 +1,5 @@
 package com.example.otakumaster.ui.theme
 
-import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -9,60 +8,179 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 
-private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
-)
+/**
+ * 当前 OtakuMaster 实际使用的深浅色主题状态。
+ *
+ * 不直接依赖系统深色模式，避免未来手动切换应用主题时，
+ * MaterialTheme 与自定义颜色的深浅状态不一致。
+ *
+ * null 表示当前组件不在 OtakuMasterTheme 内部，
+ * 此时工具函数可以回退到系统主题。
+ */
+val LocalOtakuDarkTheme = staticCompositionLocalOf<Boolean?> {
+    null
+}
 
-private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
-
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
-)
+// ============================================================
+// OtakuMaster 浅色主题
+// ============================================================
 
 private val LightColors = lightColorScheme(
-    primary = OtakuPrimary,
-    // 其他颜色先交给默认即可；你后续有设计稿再细调
+    primary = LightPrimary,
+    onPrimary = LightOnPrimary,
+    primaryContainer = LightPrimaryContainer,
+    onPrimaryContainer = LightOnPrimaryContainer,
+
+    secondary = LightSecondary,
+    onSecondary = LightOnSecondary,
+    secondaryContainer = LightSecondaryContainer,
+    onSecondaryContainer = LightOnSecondaryContainer,
+
+    tertiary = LightTertiary,
+    onTertiary = LightOnTertiary,
+    tertiaryContainer = LightTertiaryContainer,
+    onTertiaryContainer = LightOnTertiaryContainer,
+
+    background = LightBackground,
+    onBackground = LightOnBackground,
+
+    surface = LightSurface,
+    onSurface = LightOnSurface,
+    surfaceVariant = LightSurfaceVariant,
+    onSurfaceVariant = LightOnSurfaceVariant,
+
+    surfaceDim = LightSurfaceDim,
+    surfaceBright = LightSurfaceBright,
+
+    surfaceContainerLowest = LightSurfaceContainerLowest,
+    surfaceContainerLow = LightSurfaceContainerLow,
+    surfaceContainer = LightSurfaceContainer,
+    surfaceContainerHigh = LightSurfaceContainerHigh,
+    surfaceContainerHighest = LightSurfaceContainerHighest,
+
+    outline = LightOutline,
+    outlineVariant = LightOutlineVariant,
+
+    inverseSurface = LightInverseSurface,
+    inverseOnSurface = LightInverseOnSurface,
+    inversePrimary = LightInversePrimary,
+
+    error = LightError,
+    onError = LightOnError,
+    errorContainer = LightErrorContainer,
+    onErrorContainer = LightOnErrorContainer,
+
+    surfaceTint = LightPrimary,
+    scrim = OtakuScrim
 )
+
+// ============================================================
+// OtakuMaster 深色主题
+// ============================================================
 
 private val DarkColors = darkColorScheme(
-    primary = OtakuPrimary,
+    primary = DarkPrimary,
+    onPrimary = DarkOnPrimary,
+    primaryContainer = DarkPrimaryContainer,
+    onPrimaryContainer = DarkOnPrimaryContainer,
+
+    secondary = DarkSecondary,
+    onSecondary = DarkOnSecondary,
+    secondaryContainer = DarkSecondaryContainer,
+    onSecondaryContainer = DarkOnSecondaryContainer,
+
+    tertiary = DarkTertiary,
+    onTertiary = DarkOnTertiary,
+    tertiaryContainer = DarkTertiaryContainer,
+    onTertiaryContainer = DarkOnTertiaryContainer,
+
+    background = DarkBackground,
+    onBackground = DarkOnBackground,
+
+    surface = DarkSurface,
+    onSurface = DarkOnSurface,
+    surfaceVariant = DarkSurfaceVariant,
+    onSurfaceVariant = DarkOnSurfaceVariant,
+
+    surfaceDim = DarkSurfaceDim,
+    surfaceBright = DarkSurfaceBright,
+
+    surfaceContainerLowest = DarkSurfaceContainerLowest,
+    surfaceContainerLow = DarkSurfaceContainerLow,
+    surfaceContainer = DarkSurfaceContainer,
+    surfaceContainerHigh = DarkSurfaceContainerHigh,
+    surfaceContainerHighest = DarkSurfaceContainerHighest,
+
+    outline = DarkOutline,
+    outlineVariant = DarkOutlineVariant,
+
+    inverseSurface = DarkInverseSurface,
+    inverseOnSurface = DarkInverseOnSurface,
+    inversePrimary = DarkInversePrimary,
+
+    error = DarkError,
+    onError = DarkOnError,
+    errorContainer = DarkErrorContainer,
+    onErrorContainer = DarkOnErrorContainer,
+
+    surfaceTint = DarkPrimary,
+    scrim = OtakuScrim
 )
 
+/**
+ * 获取当前应用实际使用的深色主题状态。
+ *
+ * 如果没有被 OtakuMasterTheme 包裹，
+ * 则回退到 Android 系统的深色模式。
+ */
+@Composable
+fun isOtakuInDarkTheme(): Boolean {
+    return LocalOtakuDarkTheme.current ?: isSystemInDarkTheme()
+}
 
+/**
+ * OtakuMaster 全局主题入口。
+ *
+ * 默认跟随系统深浅色模式，并使用 OtakuMaster 专属配色。
+ */
 @Composable
 fun OtakuMasterTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+
     // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
+    // 默认关闭动态取色，以保持 OtakuMaster 的品牌一致性。
+    // 保留该参数，方便后续按需启用 Android 系统动态取色。
+    dynamicColor: Boolean = false,
+
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+
+            if (darkTheme) {
+                dynamicDarkColorScheme(context)
+            } else {
+                dynamicLightColorScheme(context)
+            }
         }
 
         darkTheme -> DarkColors
+
         else -> LightColors
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    CompositionLocalProvider(
+        LocalOtakuDarkTheme provides darkTheme
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            content = content
+        )
+    }
 }

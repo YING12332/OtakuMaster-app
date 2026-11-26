@@ -71,14 +71,14 @@ fun HomeSearchRow(
                 lineHeight = 40.sp
             ),
             modifier = Modifier.fillMaxHeight().weight(1f),
-            cursorBrush = SolidColor(OtakuPrimary),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             decorationBox = { innerTextField ->
                 Row(
                     verticalAlignment = Alignment.CenterVertically, modifier = Modifier
                         .fillMaxWidth()
                         .border(
                             width = 1.dp,
-                            color = Color(0xFF989898),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             shape = RoundedCornerShape(32.dp)
                         )
                         .padding(end = 4.dp)
@@ -90,7 +90,7 @@ fun HomeSearchRow(
                             .height(32.dp)
                             .width(32.dp)
                             .padding(start = 10.dp),
-                        tint = Color(0xFF666666)
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Box(modifier = Modifier.weight(1f)) {
@@ -101,7 +101,7 @@ fun HomeSearchRow(
                                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                                     lineHeight = 40.sp
                                 ),
-                                color = Color(0xFF888888)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         innerTextField()
@@ -120,7 +120,7 @@ fun HomeSearchRow(
                                 modifier = Modifier
                                     .height(14.dp)
                                     .width(14.dp),
-                                tint = Color(0xFF666666)
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     } else {
@@ -137,7 +137,7 @@ fun HomeSearchRow(
             Icon(
                 painter = painterResource(id = R.drawable.ic_add),
                 contentDescription = "添加",
-                tint = Color(0xFF666666),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .size(24.dp)
                     .rotate(rotation)
@@ -235,7 +235,7 @@ fun HomeSearchRow(
             Icon(
                 painter = painterResource(id = R.drawable.ic_add),
                 contentDescription = "添加",
-                tint = Color(0xFF666666),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .height(24.dp)
                     .width(24.dp)

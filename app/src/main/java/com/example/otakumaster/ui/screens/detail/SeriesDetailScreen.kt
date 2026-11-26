@@ -279,10 +279,7 @@ fun SeriesDetailScreen(
                                                 ) 
                                             },
                                         colors = CardDefaults.cardColors(
-                                            containerColor = lightAndDarkColor(
-                                                lightColor = Color(0xFFFFFFFF), 
-                                                darkColor = Color(0xFF222222)
-                                            )
+                                            containerColor = MaterialTheme.colorScheme.surface
                                         )
                                     ) {
                                         Column(
@@ -305,7 +302,7 @@ fun SeriesDetailScreen(
                                             Text(
                                                 text = if (item.isEdited == 1) "编辑于" + com.example.otakumaster.utils.TimeUtils.formatDate(item.timeAt) else com.example.otakumaster.utils.TimeUtils.formatDate(item.timeAt),
                                                 fontSize = 12.sp,
-                                                color = Color(0xFF999999)
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                     }
