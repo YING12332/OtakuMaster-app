@@ -16,16 +16,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -42,22 +37,23 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
-import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.otakumaster.core.AppInfo
 import com.example.otakumaster.data.network.NetworkModule
 import com.example.otakumaster.data.network.model.VersionCheckResponse
-import com.example.otakumaster.ui.components.SlidingBottomBar
-import com.example.otakumaster.ui.navigation.bottomRoutes
+import com.example.otakumaster.ui.navigation.OtakuNavigationResult
+import com.example.otakumaster.ui.navigation.OtakuNavigationScaffold
+import com.example.otakumaster.ui.navigation.isPrimaryNavigationRoute
+import com.example.otakumaster.ui.navigation.rememberOtakuNavigationActions
+import com.example.otakumaster.ui.navigation.rememberOtakuNavigationState
+import com.example.otakumaster.ui.navigation.model.OtakuTopLevelDestination
+import com.example.otakumaster.ui.navigation.slider.rememberOtakuNavigationSliderState
 import com.example.otakumaster.ui.theme.OtakuMasterTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 import android.util.Log
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.ui.Alignment
 
 import androidx.core.content.ContextCompat
 class MainActivity : ComponentActivity() {
@@ -494,12 +490,19 @@ private fun MainApp() {
 
 
 
-    // ✅ 判断当前页面是否属于底部导航的三个 route
-    val navBackStackEntry by navController.currentBackStackEntryAsState()
-    val currentDestination = navBackStackEntry?.destination
-    val showBottomBar = bottomRoutes.any { route ->
-        currentDestination?.hierarchy?.any { it.route == route.route } == true
-    }
+    // ✅ 判断当前页面是否属于一级导航的三个 route。
+    // 新版根据实际返回栈决定显示底部导航、侧边导航或隐藏导航。
+    // 更新弹窗显示时暂停一级导航操作，不改变原有更新流程。
+    val navigationState = rememberOtakuNavigationState(
+        navController = navController,
+        navigationEnabled = !updateDialogVisible
+    )
+    val navigationActions = rememberOtakuNavigationActions(navController)
+    val navigationScope = rememberCoroutineScope()
+    val sliderState = rememberOtakuNavigationSliderState(
+        initialSelectedIndex = navigationState.selectedDestination.ordinal,
+        itemCount = OtakuTopLevelDestination.values().size
+    )
 
     //注册下载完成监听（BroadcastReceiver）
     DisposableEffect(downloadId) {
@@ -580,6 +583,7 @@ private fun MainApp() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    // 以下为原有 Scaffold 方案的历史注释，保留作为参考，不再参与实际布局。
 //    Scaffold(
 //        modifier = Modifier.fillMaxSize(),
 //        bottomBar = {
@@ -596,28 +600,43 @@ private fun MainApp() {
 //            modifier = Modifier.padding(innerPadding)
 //        )
 //    }
-    Box(
-        modifier = Modifier.fillMaxSize()
+    // OTK-06：原有覆盖式 BottomBar 改为实际参与布局的自适应导航框架。
+    // 原有页面区域尺寸始终保持不变的设计，现调整为随导航形式及实际尺寸变化；
+    // NavHost 保持在同一个 Composition 调用位置，不主动重建返回栈。
+    // 旧 BottomBar 只是覆盖在页面上，不参与 NavHost 的尺寸计算；
+    // 新框架统一分配导航空间，AppNavHost 不再额外预留 55dp。
+    OtakuNavigationScaffold(
+        navigationState = navigationState,
+        onDestinationSelected = { destination ->
+            // 以实际路由及当前弹窗状态校验请求，避免失效手势从二级页面切走。
+            val result = navigationActions.navigateToTopLevelDestination(
+                destination = destination,
+                enabled = !updateDialogVisible &&
+                    isPrimaryNavigationRoute(navigationActions.currentRoute)
+            )
+            if (result != OtakuNavigationResult.Navigated) {
+                // 请求未执行（包括已经选中）时，以真实返回栈恢复滑块，
+                // 而不是使用可能尚未完成同步的临时 selectedIndex。
+                val actualDestination = navigationActions.currentTopLevelDestination
+                if (actualDestination != null) {
+                    sliderState.synchronizeSelection(
+                        scope = navigationScope,
+                        index = actualDestination.ordinal,
+                        animate = false
+                    )
+                } else {
+                    sliderState.resetToSelection()
+                }
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
+        sliderState = sliderState,
+        // 系统安全区域统一由框架消费，不再在 NavHost 或旧底栏重复添加。
+        applyWindowInsets = true
     ) {
-        // 页面区域的尺寸始终保持不变
         AppNavHost(
             navController = navController,
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
+            modifier = Modifier.fillMaxSize()
         )
-
-        // BottomBar 只是覆盖在页面上，不参与 NavHost 的尺寸计算
-        if (showBottomBar) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-            ) {
-                SlidingBottomBar(
-                    navController = navController
-                )
-            }
-        }
     }
 }

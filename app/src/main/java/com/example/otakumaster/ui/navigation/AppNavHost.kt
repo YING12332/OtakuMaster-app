@@ -1,18 +1,17 @@
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.example.otakumaster.ui.navigation.AppRoute
+import com.example.otakumaster.ui.navigation.otakuEnterTransition
+import com.example.otakumaster.ui.navigation.otakuExitTransition
+import com.example.otakumaster.ui.navigation.otakuPopEnterTransition
+import com.example.otakumaster.ui.navigation.otakuPopExitTransition
 import com.example.otakumaster.ui.screens.middle.MiddlePageScreen
 import com.example.otakumaster.ui.screens.home.HomeScreen
 import com.example.otakumaster.ui.screens.profile.ProfileScreen
@@ -30,16 +29,18 @@ fun AppNavHost(
         navController = navController,
         startDestination = AppRoute.Home.route,
         modifier = modifier,
-        exitTransition = { fadeOut(animationSpec = tween(350)) },
-        enterTransition = { fadeIn(animationSpec = tween(350)) },
-        popExitTransition = {fadeOut(animationSpec = tween(350))},
-        popEnterTransition = {fadeIn(animationSpec = tween(350))}
+        // OTK-06：统一页面过渡策略，替代原有 350ms 淡入淡出。
+        exitTransition = { otakuExitTransition() },
+        enterTransition = { otakuEnterTransition() },
+        popExitTransition = { otakuPopExitTransition() },
+        popEnterTransition = { otakuPopEnterTransition() }
     ) {
+        // 一级页面的导航占位由 OtakuNavigationScaffold 统一测量，
+        // 不再固定预留 55dp，避免底部和侧边导航出现重复留白。
         composable(AppRoute.Home.route) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(bottom = 55.dp)
             ) {
                 HomeScreen(
                     navController = navController
@@ -51,7 +52,6 @@ fun AppNavHost(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(bottom = 55.dp)
             ) {
                 MiddlePageScreen()
             }
@@ -61,7 +61,6 @@ fun AppNavHost(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(bottom = 55.dp)
             ) {
                 ProfileScreen()
             }
