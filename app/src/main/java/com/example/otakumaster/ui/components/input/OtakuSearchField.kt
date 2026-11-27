@@ -21,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -33,6 +34,7 @@ import com.example.otakumaster.ui.theme.OtakuDimensions
 import com.example.otakumaster.ui.theme.OtakuMotion
 import com.example.otakumaster.ui.theme.OtakuShapes
 import com.example.otakumaster.ui.theme.OtakuSpacing
+import com.example.otakumaster.ui.theme.OtakuTheme
 
 /**
  * OtakuMaster 通用搜索输入框。
@@ -84,6 +86,14 @@ fun OtakuSearchField(
         textStyle = MaterialTheme.typography.bodyLarge,
 
         shape = OtakuShapes.Input,
+        // 输入框焦点及光标使用品牌前景色，
+        // 保证浅色模式下的交互状态清晰可见。
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = OtakuTheme.primaryForeground,
+            cursorColor = OtakuTheme.primaryForeground,
+            focusedLeadingIconColor = OtakuTheme.primaryForeground,
+            focusedLabelColor = OtakuTheme.primaryForeground
+        ),
 
         placeholder = {
             Text(
@@ -148,7 +158,7 @@ fun OtakuSearchField(
                         modifier = Modifier.size(
                             OtakuDimensions.IconCompact
                         ),
-                        color = MaterialTheme.colorScheme.primary,
+                        color = OtakuTheme.primaryForeground,
                         strokeWidth = 2.dp
                     )
                 }
@@ -183,7 +193,8 @@ fun OtakuSearchField(
                     )
                 ) {
                     IconButton(
-                        enabled = enabled,
+                        // 清空按钮退出动画期间不再响应点击。
+                        enabled = enabled && value.isNotEmpty(),
                         onClick = {
                             if (onClear != null) {
                                 onClear()

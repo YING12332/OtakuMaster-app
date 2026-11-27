@@ -31,6 +31,7 @@ import com.example.otakumaster.ui.theme.OtakuDimensions
 import com.example.otakumaster.ui.theme.OtakuMotion
 import com.example.otakumaster.ui.theme.OtakuShapes
 import com.example.otakumaster.ui.theme.OtakuSpacing
+import com.example.otakumaster.ui.theme.OtakuTheme
 
 /**
  * OtakuMaster 加载按钮的视觉类型。
@@ -128,7 +129,13 @@ fun OtakuLoadingButton(
                 onClick = onClick,
                 modifier = buttonModifier,
                 enabled = buttonEnabled,
-                shape = OtakuShapes.Pill
+                shape = OtakuShapes.Pill,
+
+                // 描边按钮使用品牌前景色，
+                // 避免浅色模式下文字及图标对比度不足。
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = OtakuTheme.primaryForeground
+                )
             ) {
                 buttonContent()
             }

@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.otakumaster.ui.theme.OtakuTheme
 
 /**
  * OtakuMaster 通用加载状态。
@@ -49,14 +50,14 @@ fun OtakuLoadingState(
         if (validProgress == null) {
             CircularProgressIndicator(
                 modifier = Modifier.size(36.dp),
-                color = MaterialTheme.colorScheme.primary,
+                color = OtakuTheme.primaryForeground,
                 strokeWidth = 3.dp
             )
         } else {
             CircularProgressIndicator(
                 progress = { validProgress },
                 modifier = Modifier.size(36.dp),
-                color = MaterialTheme.colorScheme.primary,
+                color = OtakuTheme.primaryForeground,
                 strokeWidth = 3.dp
             )
         }

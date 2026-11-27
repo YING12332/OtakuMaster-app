@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -17,6 +18,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.otakumaster.ui.components.action.OtakuLoadingButton
 import com.example.otakumaster.ui.components.action.OtakuLoadingButtonType
 import com.example.otakumaster.ui.theme.OtakuShapes
+import com.example.otakumaster.ui.theme.OtakuTheme
 
 /**
  * OtakuMaster 通用确认对话框。
@@ -89,7 +91,7 @@ fun OtakuConfirmDialog(
                     tint = if (destructive) {
                         MaterialTheme.colorScheme.error
                     } else {
-                        MaterialTheme.colorScheme.primary
+                        OtakuTheme.primaryForeground
                     }
                 )
             }
@@ -139,7 +141,13 @@ fun OtakuConfirmDialog(
         dismissButton = {
             TextButton(
                 enabled = !loading,
-                onClick = onDismiss
+                onClick = onDismiss,
+
+                // 普通取消操作使用中性内容颜色，
+                // 让视觉重点集中于确认操作。
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             ) {
                 Text(
                     text = dismissText,

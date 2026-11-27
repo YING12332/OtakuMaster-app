@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -17,6 +18,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.example.otakumaster.ui.theme.OtakuTheme
 
 /**
  * OtakuMaster 通用内容区块标题。
@@ -60,7 +62,12 @@ fun OtakuSectionHeader(
                 )
 
                 TextButton(
-                    onClick = { onAction?.invoke() }
+                    onClick = { onAction?.invoke() },
+
+                    // 区块操作文字使用高对比度品牌前景色。
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = OtakuTheme.primaryForeground
+                    )
                 ) {
                     Text(
                         text = actionText.orEmpty()
@@ -82,7 +89,12 @@ fun OtakuSectionHeader(
 
                 if (hasAction) {
                     TextButton(
-                        onClick = { onAction?.invoke() }
+                        onClick = { onAction?.invoke() },
+
+                        // 横向及纵向布局采用相同的操作颜色。
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = OtakuTheme.primaryForeground
+                        )
                     ) {
                         Text(
                             text = actionText.orEmpty()
