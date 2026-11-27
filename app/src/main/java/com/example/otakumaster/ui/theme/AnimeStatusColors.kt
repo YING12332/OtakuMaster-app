@@ -23,64 +23,64 @@ data class AnimeStatusColors(
 // 浅色模式下的番剧状态颜色
 // ============================================================
 
-// 想看
+// 想看：樱花粉
 private val LightPlanColors = AnimeStatusColors(
-    accent = Color(0xFF4169A1),
-    container = Color(0xFFE4EDFC),
-    onContainer = Color(0xFF294D80)
+    accent = LightSecondaryForeground,
+    container = LightSecondaryContainer,
+    onContainer = LightOnSecondaryContainer
 )
 
-// 在看
+// 在看：未来薄荷
 private val LightWatchingColors = AnimeStatusColors(
-    accent = LightPrimary,
+    accent = LightPrimaryForeground,
     container = LightPrimaryContainer,
     onContainer = LightOnPrimaryContainer
 )
 
-// 看过
+// 看过：暖杏橙
 private val LightCompletedColors = AnimeStatusColors(
-    accent = Color(0xFF38774B),
-    container = Color(0xFFE0F2E4),
-    onContainer = Color(0xFF285D39)
+    accent = LightTertiaryForeground,
+    container = LightTertiaryContainer,
+    onContainer = LightOnTertiaryContainer
 )
 
-// 弃番
+// 弃番：中性蓝灰
 private val LightDroppedColors = AnimeStatusColors(
-    accent = Color(0xFF626C70),
-    container = Color(0xFFE9EDEF),
-    onContainer = Color(0xFF485358)
+    accent = Color(0xFF657084),
+    container = Color(0xFFEBEEF4),
+    onContainer = Color(0xFF4E586B)
 )
 
 // ============================================================
 // 深色模式下的番剧状态颜色
 // ============================================================
 
-// 想看
+// 想看：樱花粉
 private val DarkPlanColors = AnimeStatusColors(
-    accent = Color(0xFF9BBDF2),
-    container = Color(0xFF263A56),
-    onContainer = Color(0xFFD1E2FF)
+    accent = DarkSecondaryForeground,
+    container = DarkSecondaryContainer,
+    onContainer = DarkOnSecondaryContainer
 )
 
-// 在看
+// 在看：未来薄荷
 private val DarkWatchingColors = AnimeStatusColors(
-    accent = DarkPrimary,
+    accent = DarkPrimaryForeground,
     container = DarkPrimaryContainer,
     onContainer = DarkOnPrimaryContainer
 )
 
-// 看过
+// 看过：暖杏橙
 private val DarkCompletedColors = AnimeStatusColors(
-    accent = Color(0xFF91D5A1),
-    container = Color(0xFF23452D),
-    onContainer = Color(0xFFBFEBC8)
+    accent = DarkTertiaryForeground,
+    container = DarkTertiaryContainer,
+    onContainer = DarkOnTertiaryContainer
 )
 
-// 弃番
+// 弃番：中性蓝灰
 private val DarkDroppedColors = AnimeStatusColors(
-    accent = Color(0xFFB3BFC4),
-    container = Color(0xFF323C40),
-    onContainer = Color(0xFFD3DDE1)
+    accent = Color(0xFFA5AEBD),
+    container = Color(0xFF303746),
+    onContainer = Color(0xFFD5DCE8)
 )
 
 /**

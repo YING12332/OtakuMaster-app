@@ -23,6 +23,9 @@ data class SemanticColor(
  * OtakuMaster 功能语义颜色集合。
  *
  * 与番剧业务状态颜色独立管理。
+ *
+ * 功能语义颜色不直接跟随品牌色变化，
+ * 以保证成功、警告、错误及信息提示具有明确含义。
  */
 @Immutable
 data class OtakuSemanticColors(
@@ -55,10 +58,12 @@ private val LightSemanticColors = OtakuSemanticColors(
         onContainer = LightOnErrorContainer
     ),
 
+    // 信息提示保持独立的蓝色语义，
+    // 不再直接使用第三品牌强调色。
     info = SemanticColor(
-        accent = LightTertiary,
-        container = LightTertiaryContainer,
-        onContainer = LightOnTertiaryContainer
+        accent = Color(0xFF4169A1),
+        container = Color(0xFFE4EDFC),
+        onContainer = Color(0xFF294D80)
     )
 )
 
@@ -85,10 +90,11 @@ private val DarkSemanticColors = OtakuSemanticColors(
         onContainer = DarkOnErrorContainer
     ),
 
+    // 深色模式下同样保持独立的信息提示颜色。
     info = SemanticColor(
-        accent = DarkTertiary,
-        container = DarkTertiaryContainer,
-        onContainer = DarkOnTertiaryContainer
+        accent = Color(0xFF9BBDF2),
+        container = Color(0xFF263A56),
+        onContainer = Color(0xFFD1E2FF)
     )
 )
 
@@ -137,5 +143,45 @@ object OtakuTheme {
                     onContainer = colorScheme.onErrorContainer
                 )
             )
+        }
+
+    // ============================================================
+    // 品牌前景颜色
+    // ============================================================
+
+    /**
+     * 适合用于普通背景上的主要品牌文字及图标。
+     *
+     * 与 MaterialTheme.colorScheme.primary 的区别在于，
+     * 浅色模式下使用对比度更高的前景色。
+     */
+    val primaryForeground: Color
+        @Composable
+        get() = if (isOtakuInDarkTheme()) {
+            DarkPrimaryForeground
+        } else {
+            LightPrimaryForeground
+        }
+
+    /**
+     * 适合用于普通背景上的辅助品牌文字及图标。
+     */
+    val secondaryForeground: Color
+        @Composable
+        get() = if (isOtakuInDarkTheme()) {
+            DarkSecondaryForeground
+        } else {
+            LightSecondaryForeground
+        }
+
+    /**
+     * 适合用于普通背景上的第三品牌强调文字及图标。
+     */
+    val tertiaryForeground: Color
+        @Composable
+        get() = if (isOtakuInDarkTheme()) {
+            DarkTertiaryForeground
+        } else {
+            LightTertiaryForeground
         }
 }

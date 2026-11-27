@@ -20,59 +20,80 @@ val Pink40 = Color(0xFF7D5260)
 // 品牌原色不直接等同于所有主题下的主要交互颜色
 // ============================================================
 
+// Miku Mint · 未来薄荷
 val OtakuPrimary = Color(0xFF39C5BB)
+
+// Sakura Pink · 樱花粉
+val OtakuSecondary = Color(0xFFF5A9C4)
+
+// Apricot · 暖杏橙
+val OtakuTertiary = Color(0xFFF6BB83)
+
+// ============================================================
+// 浅色背景上的品牌前景色
+//
+// 品牌原色主要用于容器、按钮背景及装饰。
+// 以下颜色主要用于浅色背景上的文字、图标等内容，
+// 避免直接使用明亮品牌色导致对比度不足。
+// ============================================================
+
+val LightPrimaryForeground = Color(0xFF00766F)
+
+val LightSecondaryForeground = Color(0xFF994765)
+
+val LightTertiaryForeground = Color(0xFF91551D)
 
 // ============================================================
 // 浅色主题：主要颜色
 // ============================================================
 
-val LightPrimary = Color(0xFF006B63)
-val LightOnPrimary = Color(0xFFFFFFFF)
-val LightPrimaryContainer = Color(0xFFD6F5F0)
-val LightOnPrimaryContainer = Color(0xFF004D46)
+val LightPrimary = OtakuPrimary
+val LightOnPrimary = Color(0xFF003D38)
+val LightPrimaryContainer = Color(0xFFDCF7F4)
+val LightOnPrimaryContainer = Color(0xFF165D57)
 
 // 浅色主题：次要颜色
-val LightSecondary = Color(0xFF4A6360)
-val LightOnSecondary = Color(0xFFFFFFFF)
-val LightSecondaryContainer = Color(0xFFDCECE9)
-val LightOnSecondaryContainer = Color(0xFF304B47)
+val LightSecondary = OtakuSecondary
+val LightOnSecondary = Color(0xFF632B43)
+val LightSecondaryContainer = Color(0xFFFDE8F0)
+val LightOnSecondaryContainer = Color(0xFF803D58)
 
 // 浅色主题：第三强调色
-val LightTertiary = Color(0xFF4169A1)
-val LightOnTertiary = Color(0xFFFFFFFF)
-val LightTertiaryContainer = Color(0xFFE4EDFC)
-val LightOnTertiaryContainer = Color(0xFF294D80)
+val LightTertiary = OtakuTertiary
+val LightOnTertiary = Color(0xFF573410)
+val LightTertiaryContainer = Color(0xFFFFF0DF)
+val LightOnTertiaryContainer = Color(0xFF75491D)
 
 // ============================================================
 // 浅色主题：背景与表面
 // ============================================================
 
-val LightBackground = Color(0xFFF7F9F9)
-val LightOnBackground = Color(0xFF192322)
+val LightBackground = Color(0xFFF8F9FC)
+val LightOnBackground = Color(0xFF292D38)
 
 val LightSurface = Color(0xFFFFFFFF)
-val LightOnSurface = Color(0xFF192322)
+val LightOnSurface = Color(0xFF292D38)
 
-val LightSurfaceVariant = Color(0xFFEEF2F1)
-val LightOnSurfaceVariant = Color(0xFF52615F)
+val LightSurfaceVariant = Color(0xFFEDF0F6)
+val LightOnSurfaceVariant = Color(0xFF626978)
 
 // Material 3 表面层级
-val LightSurfaceDim = Color(0xFFDDE4E2)
+val LightSurfaceDim = Color(0xFFDFE3EB)
 val LightSurfaceBright = Color(0xFFFFFFFF)
 
 val LightSurfaceContainerLowest = Color(0xFFFFFFFF)
-val LightSurfaceContainerLow = Color(0xFFF4F7F6)
-val LightSurfaceContainer = Color(0xFFEEF2F1)
-val LightSurfaceContainerHigh = Color(0xFFE9EEEC)
-val LightSurfaceContainerHighest = Color(0xFFE4EAE8)
+val LightSurfaceContainerLow = Color(0xFFF5F7FB)
+val LightSurfaceContainer = Color(0xFFEEF1F6)
+val LightSurfaceContainerHigh = Color(0xFFE9EDF3)
+val LightSurfaceContainerHighest = Color(0xFFE3E7EF)
 
 // 边框与分割线
-val LightOutline = Color(0xFF788582)
-val LightOutlineVariant = Color(0xFFDCE4E2)
+val LightOutline = Color(0xFF858C9A)
+val LightOutlineVariant = Color(0xFFE2E5EC)
 
 // 反转颜色，用于 Snackbar 等反转表面
-val LightInverseSurface = Color(0xFF293331)
-val LightInverseOnSurface = Color(0xFFF0F5F3)
+val LightInverseSurface = Color(0xFF303541)
+val LightInverseOnSurface = Color(0xFFF1F3F9)
 val LightInversePrimary = OtakuPrimary
 
 // 错误及危险操作颜色
@@ -87,53 +108,63 @@ val LightOnErrorContainer = Color(0xFF410002)
 // ============================================================
 
 val DarkPrimary = OtakuPrimary
-val DarkOnPrimary = Color(0xFF003732)
-val DarkPrimaryContainer = Color(0xFF104B46)
-val DarkOnPrimaryContainer = Color(0xFFA7F0E7)
+val DarkOnPrimary = Color(0xFF003D38)
+val DarkPrimaryContainer = Color(0xFF19423F)
+val DarkOnPrimaryContainer = Color(0xFFA5EDE5)
 
 // 深色主题：次要颜色
-val DarkSecondary = Color(0xFFACCBC6)
-val DarkOnSecondary = Color(0xFF203633)
-val DarkSecondaryContainer = Color(0xFF354B48)
-val DarkOnSecondaryContainer = Color(0xFFD2E7E3)
+val DarkSecondary = OtakuSecondary
+val DarkOnSecondary = Color(0xFF632B43)
+val DarkSecondaryContainer = Color(0xFF49303E)
+val DarkOnSecondaryContainer = Color(0xFFFFD5E5)
 
 // 深色主题：第三强调色
-val DarkTertiary = Color(0xFF9BBDF2)
-val DarkOnTertiary = Color(0xFF17355B)
-val DarkTertiaryContainer = Color(0xFF263A56)
-val DarkOnTertiaryContainer = Color(0xFFD1E2FF)
+val DarkTertiary = OtakuTertiary
+val DarkOnTertiary = Color(0xFF573410)
+val DarkTertiaryContainer = Color(0xFF493425)
+val DarkOnTertiaryContainer = Color(0xFFFFDAB8)
+
+// ============================================================
+// 深色主题：品牌前景色
+// ============================================================
+
+val DarkPrimaryForeground = OtakuPrimary
+
+val DarkSecondaryForeground = OtakuSecondary
+
+val DarkTertiaryForeground = OtakuTertiary
 
 // ============================================================
 // 深色主题：背景与表面
 // ============================================================
 
-val DarkBackground = Color(0xFF101414)
-val DarkOnBackground = Color(0xFFE3EBE9)
+val DarkBackground = Color(0xFF14161E)
+val DarkOnBackground = Color(0xFFECEEF5)
 
-val DarkSurface = Color(0xFF181D1D)
-val DarkOnSurface = Color(0xFFE3EBE9)
+val DarkSurface = Color(0xFF1C1F29)
+val DarkOnSurface = Color(0xFFECEEF5)
 
-val DarkSurfaceVariant = Color(0xFF202727)
-val DarkOnSurfaceVariant = Color(0xFFA9B8B5)
+val DarkSurfaceVariant = Color(0xFF272C38)
+val DarkOnSurfaceVariant = Color(0xFFABB2C2)
 
 // Material 3 表面层级
-val DarkSurfaceDim = Color(0xFF101414)
-val DarkSurfaceBright = Color(0xFF353D3C)
+val DarkSurfaceDim = Color(0xFF14161E)
+val DarkSurfaceBright = Color(0xFF393F4D)
 
-val DarkSurfaceContainerLowest = Color(0xFF0B1010)
-val DarkSurfaceContainerLow = Color(0xFF181D1D)
-val DarkSurfaceContainer = Color(0xFF202727)
-val DarkSurfaceContainerHigh = Color(0xFF252D2D)
-val DarkSurfaceContainerHighest = Color(0xFF293131)
+val DarkSurfaceContainerLowest = Color(0xFF10121A)
+val DarkSurfaceContainerLow = Color(0xFF1C1F29)
+val DarkSurfaceContainer = Color(0xFF222632)
+val DarkSurfaceContainerHigh = Color(0xFF292E3B)
+val DarkSurfaceContainerHighest = Color(0xFF303645)
 
 // 边框与分割线
-val DarkOutline = Color(0xFF81918E)
-val DarkOutlineVariant = Color(0xFF354240)
+val DarkOutline = Color(0xFF858D9D)
+val DarkOutlineVariant = Color(0xFF353946)
 
 // 反转颜色
-val DarkInverseSurface = Color(0xFFE3EBE9)
-val DarkInverseOnSurface = Color(0xFF293331)
-val DarkInversePrimary = LightPrimary
+val DarkInverseSurface = Color(0xFFECEEF5)
+val DarkInverseOnSurface = Color(0xFF303541)
+val DarkInversePrimary = LightPrimaryForeground
 
 // 错误及危险操作颜色
 val DarkError = Color(0xFFFFB4AB)
