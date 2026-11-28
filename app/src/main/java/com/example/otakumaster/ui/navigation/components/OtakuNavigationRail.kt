@@ -40,6 +40,7 @@ import com.example.otakumaster.ui.navigation.slider.OtakuNavigationSliderVisualC
 import com.example.otakumaster.ui.navigation.slider.calculateNavigationSliderGeometry
 import com.example.otakumaster.ui.navigation.slider.navigationSliderGesture
 import com.example.otakumaster.ui.navigation.slider.rememberOtakuNavigationSliderState
+import com.example.otakumaster.ui.theme.OtakuTheme
 import kotlin.math.roundToInt
 
 /**
@@ -96,11 +97,11 @@ fun OtakuNavigationRail(
         itemCount = OtakuTopLevelDestination.values().size
     ),
     containerColor: Color = MaterialTheme.colorScheme.surface,
-    sliderColor: Color = MaterialTheme.colorScheme.primary,
+    sliderColor: Color = OtakuTheme.primaryForeground,
     // 侧边导航与底部导航保持统一的品牌色设计。
     // 所有导航入口默认使用主题主色，通过纵向滑块表达当前选中状态。
-    selectedContentColor: Color = MaterialTheme.colorScheme.primary,
-    unselectedContentColor: Color = MaterialTheme.colorScheme.primary,
+    selectedContentColor: Color = OtakuTheme.primaryForeground,
+    unselectedContentColor: Color = OtakuTheme.primaryForeground,
     manageSliderLifecycle: Boolean = true
 ) {
     val destinations = remember { OtakuTopLevelDestination.values().toList() }

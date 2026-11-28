@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.otakumaster.ui.navigation.model.OtakuTopLevelDestination
+import com.example.otakumaster.ui.theme.OtakuTheme
 
 /**
  * OtakuMaster 一级导航入口组件。
@@ -71,11 +72,9 @@ fun OtakuNavigationItem(
 // 选中及未选中入口均使用主题主色，
 // 主要通过滑块位置区分当前选中入口。
     selectedColor: Color =
-        MaterialTheme.colorScheme.primary,
-
+        OtakuTheme.primaryForeground,
     unselectedColor: Color =
-        MaterialTheme.colorScheme.primary,
-
+        OtakuTheme.primaryForeground,
     iconSize: Dp = 22.dp,
 
     iconLabelGap: Dp = 2.dp,

@@ -40,6 +40,7 @@ import com.example.otakumaster.ui.navigation.slider.OtakuNavigationSliderPhysics
 import com.example.otakumaster.ui.navigation.slider.OtakuNavigationSliderState
 import com.example.otakumaster.ui.navigation.slider.OtakuNavigationSliderVisualConfig
 import com.example.otakumaster.ui.navigation.slider.rememberOtakuNavigationSliderState
+import com.example.otakumaster.ui.theme.OtakuTheme
 
 /**
  * OtakuMaster 自适应导航框架布局信息。
@@ -141,13 +142,13 @@ fun OtakuNavigationScaffold(
     contentWindowInsets: WindowInsets = WindowInsets.safeDrawing,
     containerColor: Color = MaterialTheme.colorScheme.background,
     navigationContainerColor: Color = MaterialTheme.colorScheme.surface,
-    sliderColor: Color = MaterialTheme.colorScheme.primary,
+    sliderColor: Color = OtakuTheme.primaryForeground,
     // 统一继承 OtakuMaster 原有滑块导航的品牌色设计。
     // 选中和未选中导航入口默认使用相同的主题主色，
     // 由半透明滑块表达当前实际选中入口。
     // 横向及纵向导航保持一致的视觉表现。
-    selectedContentColor: Color = MaterialTheme.colorScheme.primary,
-    unselectedContentColor: Color = MaterialTheme.colorScheme.primary,
+    selectedContentColor: Color = OtakuTheme.primaryForeground,
+    unselectedContentColor: Color = OtakuTheme.primaryForeground,
     topBar: (@Composable () -> Unit)? = null,
     content: @Composable BoxScope.(OtakuNavigationScaffoldInfo) -> Unit
 ) {
