@@ -8,6 +8,18 @@ import androidx.room.RawQuery
 import androidx.room.Update
 import androidx.sqlite.db.SupportSQLiteQuery
 import com.example.otakumaster.data.db.entities.AnimeEntity
+import com.example.otakumaster.data.query.LibraryStatistics
+import kotlinx.coroutines.flow.Flow
+
+// G-R1：同一份只读 SQL 同时供首次快照和持续观察使用。
+// COUNT(CASE...) 在空表也返回 0；计划与在看互斥，保留全库总数供其他业务使用。
+private const val HOME_LIBRARY_STATISTICS_SQL = """
+    SELECT COUNT(*) AS animeCount,
+           COUNT(CASE WHEN currentStatus = 'watching' THEN 1 END) AS watchingCount,
+           (SELECT COUNT(*) FROM anime_series WHERE isDeleted = 0) AS seriesCount,
+           COUNT(CASE WHEN currentStatus = 'plan' THEN 1 END) AS planCount
+    FROM anime WHERE isDeleted = 0
+"""
 
 @Dao
 interface AnimeDao {
@@ -54,4 +66,14 @@ interface AnimeDao {
 
     @Query("SELECT COUNT(*) FROM anime WHERE isDeleted=0")
     suspend fun getAnimeCount(): Long
+    // ---------- 首页全库统计（OTK-07 D5-A） ----------
+    // 单条 SQL 同时读取三个计数，避免分次查询得到不同时间点的结果。
+    // G-R1：在原有三个计数之外加入 planCount，共四个投影字段。
+    // Room 观察 anime 和 anime_series 两张表；不加载实体列表，不依赖搜索条件。
+    @Query(HOME_LIBRARY_STATISTICS_SQL)
+    fun observeLibraryStatistics(): Flow<LibraryStatistics>
+
+    // G-R1：先读取真实快照，即使观察订阅尚未发出首个值也能显示数据。
+    @Query(HOME_LIBRARY_STATISTICS_SQL)
+    suspend fun getLibraryStatistics(): LibraryStatistics
 }

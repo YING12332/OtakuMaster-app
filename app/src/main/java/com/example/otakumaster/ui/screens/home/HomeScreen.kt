@@ -1,106 +1,103 @@
 package com.example.otakumaster.ui.screens.home
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.example.otakumaster.OtakuMasterApp
-import com.example.otakumaster.data.db.entities.AnimeEntity
 import com.example.otakumaster.ui.navigation.AppRoute
 import com.example.otakumaster.ui.screens.home.components.HomeAnimeList
-import com.example.otakumaster.ui.screens.home.components.HomeFilterBar
-import com.example.otakumaster.ui.screens.home.components.HomeSearchRow
-import com.example.otakumaster.ui.screens.home.model.AnimeStatusTab
+import com.example.otakumaster.ui.screens.home.components.HomeLibraryControls
+import com.example.otakumaster.ui.screens.home.components.HomeRandomAnimeAction
+import com.example.otakumaster.ui.screens.home.layout.HomeDualViewLayout
+import com.example.otakumaster.ui.screens.home.model.rememberHomeDualViewState
+import com.example.otakumaster.ui.screens.home.model.rememberHomeStatisticsState
 
 @Composable
-fun HomeScreen(
-    navController: NavHostController
-
-) {
-    var query by rememberSaveable { mutableStateOf("") }//搜索框的输入内容
-    var selectedTab by rememberSaveable { mutableStateOf(AnimeStatusTab.ALL) }//状态按钮的状态
-    var folded by rememberSaveable { mutableStateOf(false) }//折叠按钮状态
-    var sortLabel by remember { mutableStateOf("最近更新") }//排序按钮状态
-
+fun HomeScreen(navController: NavHostController) {
     val app = LocalContext.current.applicationContext as OtakuMasterApp
-    val repo = app.animeRepository
-
-    var animeList by remember { mutableStateOf<List<AnimeEntity>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(false) }
-    
-    // 保存列表的滚动位置，必须提升到 HomeScreen 的级别
-    val gridState = rememberLazyGridState()
-
-    Column(
-        modifier = Modifier
-            .background(MaterialTheme.colorScheme.background)
-            .fillMaxSize()
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-//                .background(Color.LightGray)
-                .height(55.dp)
-                .padding(start = 5.dp, end = 5.dp)
-        ) {
-            HomeSearchRow(
-                query = query,
-                onQueryChange = { query = it },
-                onAddAnimeClick = { navController.navigate(AppRoute.AddAnime.route) },
-                onAddSeriesClick = { navController.navigate(AppRoute.AddSeries.route) }
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-//                .background(Color.Gray)
-                .height(45.dp)
-        ) {
-            HomeFilterBar(
-                selectedTab = selectedTab,
-                onTabChange = { selectedTab = it },
-                folded = folded,
-                onFoldChange = { folded = !folded }
-//                sortLabel = sortLabel,
-//                sortOptions = listOf("最近更新", "最近观看", "名称 A-Z"),
-//                onSortSelected = { sortLabel = it }
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .weight(1f)
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.background)
-        ) {
-            HomeAnimeList(
-                selectedTab = selectedTab,
-                query = query,
-                folded = folded,
-                gridState = gridState,
-                onAnimeClick = { animeId ->
-                    navController.navigate(AppRoute.AnimeDetail.create(animeId))
-                },
-                onSeriesClick = { seriesId ->
-                    navController.navigate(AppRoute.SeriesDetail.create(seriesId))
-                }
-            )
-        }
+    // 保持 Repository 实例稳定，避免 Compose 重组时
+// 重新创建统计状态及重复启动 Room Flow 查询。
+    val repo = remember(app) {
+        app.animeRepository
     }
+    // 保存列表的滚动位置，必须提升到 HomeScreen 的级别
+    // 搜索框的输入内容、状态按钮的状态、折叠按钮状态均由 C2/D4 统一持有。
+    // 排序按钮状态：原计划 OTK-12；G-R1 提前接入基础排序，OTK-12 仍负责高级筛选。
+    // 原有固定 55dp / 45dp 容器已取消，由实际内容测量。
+    val homeState = rememberHomeDualViewState(memoriesAvailable = false)
+    val library = homeState.library
+    var statisticsRetry by remember { mutableStateOf(0) }
+    val statistics by rememberHomeStatisticsState(repo, statisticsRetry)
+    var refreshKey by remember { mutableStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        // 组合首次进入本身会查询；只有后续 resume 才额外刷新（详情返回、前后台切换）。
+        var hasResumed = false
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (hasResumed) {
+                    refreshKey++
+                    statisticsRetry++
+                }
+                hasResumed = true
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    HomeDualViewLayout(
+        selectedView = homeState.selectedView,
+        statistics = statistics,
+        onViewChange = homeState::selectView,
+        modifier = Modifier.fillMaxSize(),
+        onRetryStatistics = { statisticsRetry++ },
+        libraryControls = { _ ->
+            // 原有背景调试代码保留为注释：
+            // .background(Color.LightGray)
+            // .background(Color.Gray)
+            //                sortLabel = sortLabel,
+            //                sortOptions = listOf("最近更新", "最近观看", "名称 A-Z"),
+            //                onSortSelected = { sortLabel = it }
+            HomeLibraryControls(library,
+                onAddAnimeClick = { navController.navigate(AppRoute.AddAnime.route) },
+                onAddSeriesClick = { navController.navigate(AppRoute.AddSeries.route) },
+                gridRowsState = homeState.libraryGridRowsState,
+                listState = homeState.libraryListState)
+        },
+        headerAction = { HomeRandomAnimeAction() },
+        libraryContent = { info, header, controls ->
+            HomeAnimeList(
+                selectedTab = library.selectedTab,
+                query = library.query,
+                folded = library.folded,
+                gridState = homeState.libraryGridState,
+                onAnimeClick = { animeId -> navController.navigate(AppRoute.AnimeDetail.create(animeId)) },
+                onSeriesClick = { seriesId -> navController.navigate(AppRoute.SeriesDetail.create(seriesId)) },
+                // HomeScreenLayout 已统一处理横向边距，不再重复扣除。
+                contentPadding = PaddingValues(bottom = 12.dp),
+                gridSpacing = info.gridSpacing,
+                scrollableHeader = header,
+                refreshKey = refreshKey,
+                displayMode = library.displayMode,
+                sortMode = library.sortMode,
+                gridRowsState = homeState.libraryGridRowsState,
+                listState = homeState.libraryListState,
+                pinnedControls = controls
+            )
+        }
+        // OTK-37 完成真实回忆内容后再传入 memoriesContent 并启用 memoriesAvailable。
+    )
 }

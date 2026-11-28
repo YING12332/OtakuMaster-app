@@ -11,6 +11,9 @@ import com.example.otakumaster.data.query.AnimeQueryParams
 import com.example.otakumaster.data.query.AnimeScope
 import com.example.otakumaster.data.query.AnimeSortField
 import com.example.otakumaster.data.query.SortDirection
+import com.example.otakumaster.data.query.LibraryStatistics
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * AnimeRepository：番剧主表的“业务入口”
@@ -21,6 +24,16 @@ class AnimeRepository(private val db: OtakuDatabase) {
 
     private val animeDao = db.animeDao() // 统一从数据库拿 Dao，避免到处 new
     private val statusDao = db.animeStatusEventDao() // 状态事件 Dao（时间线只新增不删除）
+
+    /**
+     * 首页全库统计：收藏、在看、实际系列总数。
+     * 独立于列表查询条件；相同计数不重复发布。
+     */
+    fun observeLibraryStatistics(): Flow<LibraryStatistics> =
+        animeDao.observeLibraryStatistics().distinctUntilChanged()
+
+    /** G-R1：首次加载和重试使用的全库统计快照（只读）。 */
+    suspend fun getLibraryStatistics(): LibraryStatistics = animeDao.getLibraryStatistics()
 
     /** 获取所有在看的番剧列表*/
     suspend fun getWatchingAnime():List<AnimeEntity>{
