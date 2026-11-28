@@ -158,9 +158,9 @@ object OtakuTheme {
     val primaryForeground: Color
         @Composable
         get() = if (isOtakuInDarkTheme()) {
-            DarkPrimaryForeground
-        } else {
             LightPrimaryForeground
+        } else {
+            DarkPrimaryForeground
         }
 
     /**
@@ -169,9 +169,9 @@ object OtakuTheme {
     val secondaryForeground: Color
         @Composable
         get() = if (isOtakuInDarkTheme()) {
-            DarkSecondaryForeground
-        } else {
             LightSecondaryForeground
+        } else {
+            DarkSecondaryForeground
         }
 
     /**
@@ -180,8 +180,8 @@ object OtakuTheme {
     val tertiaryForeground: Color
         @Composable
         get() = if (isOtakuInDarkTheme()) {
-            DarkTertiaryForeground
-        } else {
             LightTertiaryForeground
+        } else {
+            DarkTertiaryForeground
         }
 }
