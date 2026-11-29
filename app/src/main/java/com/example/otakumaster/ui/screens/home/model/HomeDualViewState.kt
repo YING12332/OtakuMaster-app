@@ -65,7 +65,9 @@ class HomeDualViewState internal constructor(
     val memoriesListState: LazyListState,
     private val memoriesAvailable: Boolean,
     // G-R1：Compose 1.6 的 LazyColumn stickyHeader 承载网格行。保留旧 gridState 兼容旧组件。
-    val libraryGridRowsState: LazyListState = LazyListState()
+    val libraryGridRowsState: LazyListState = LazyListState(),
+    // OTK-08 D：正式首页共享头部及十组分类浏览锚点；旧控制器继续兼容旧调用。
+    val categoryBrowseState: HomeCategoryBrowseState = HomeCategoryBrowseState()
 ) {
     val selectedView: HomeView
         get() = if (memoriesAvailable) selection.selectedView else HomeView.Library
@@ -97,8 +99,9 @@ fun rememberHomeDualViewState(
     val libraryGridRowsState = rememberLazyListState()
     val libraryListState = rememberLazyListState()
     val memoriesListState = rememberLazyListState()
+    val categoryBrowseState = rememberHomeCategoryBrowseState()
 
-    return remember(selection, library, libraryGridState, libraryListState, memoriesListState, memoriesAvailable, libraryGridRowsState) {
+    return remember(selection, library, libraryGridState, libraryListState, memoriesListState, memoriesAvailable, libraryGridRowsState, categoryBrowseState) {
         HomeDualViewState(
             selection = selection,
             library = library,
@@ -106,7 +109,8 @@ fun rememberHomeDualViewState(
             libraryListState = libraryListState,
             memoriesListState = memoriesListState,
             memoriesAvailable = memoriesAvailable,
-            libraryGridRowsState = libraryGridRowsState
+            libraryGridRowsState = libraryGridRowsState,
+            categoryBrowseState = categoryBrowseState
         )
     }
 }

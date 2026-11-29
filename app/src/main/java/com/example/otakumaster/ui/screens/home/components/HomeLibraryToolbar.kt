@@ -2,25 +2,19 @@ package com.example.otakumaster.ui.screens.home.components
 
 import android.annotation.SuppressLint
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Sort
-import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -74,38 +68,27 @@ fun HomeLibraryToolbar(
     onDisplayModeChange: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tabsScroll = rememberScrollState()
     val toolsScroll = rememberScrollState()
     var sortExpanded by remember { mutableStateOf(false) }
     val foreground = OtakuTheme.primaryForeground
     val tabs: @Composable (Modifier) -> Unit = { tabsModifier ->
-        Row(tabsModifier.selectableGroup().horizontalScroll(tabsScroll),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            AnimeStatusTab.entries.forEach { tab ->
-                val active = tab == selectedTab
-                Box(Modifier.heightIn(min = 48.dp).selectable(selected = active,
-                    interactionSource = remember { MutableInteractionSource() }, indication = null,
-                    role = Role.Tab, onClick = { onTabChange(tab) }).padding(horizontal = 7.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center) {
-                    Text(tab.label, color = if (active) foreground else MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                        maxLines = 1, softWrap = false)
-                }
-            }
-        }
+        HomeStatusCapsule(
+            selectedTab = selectedTab,
+            onTabChange = onTabChange,
+            modifier = tabsModifier
+        )
     }
     val tools: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onFoldChange, modifier = Modifier.size(48.dp).semantics { selected = folded }) {
+            IconButton(onClick = onFoldChange, modifier = Modifier.size(32.dp).semantics { selected = folded }) {
                 Icon(painterResource(R.drawable.ic_fold), if (folded) "系列聚合：已开启" else "系列聚合：已关闭",
                     tint = if (folded) foreground else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp))
+                    modifier = Modifier.size(16.dp))
             }
             Box {
-                IconButton(onClick = { sortExpanded = true }, modifier = Modifier.size(48.dp)) {
+                IconButton(onClick = { sortExpanded = true }, modifier = Modifier.size(32.dp)) {
                     Icon(Icons.AutoMirrored.Filled.Sort
-                        , "排序：${sortMode.label}", tint = foreground, modifier = Modifier.size(22.dp))
+                        , "排序：${sortMode.label}", tint = foreground, modifier = Modifier.size(16.dp))
                 }
                 DropdownMenu(expanded = sortExpanded, onDismissRequest = { sortExpanded = false }) {
                     HomeLibrarySort.entries.forEach { option ->
@@ -116,15 +99,17 @@ fun HomeLibraryToolbar(
                     }
                 }
             }
-            IconButton(onClick = onDisplayModeChange, modifier = Modifier.size(48.dp)) {
+            IconButton(onClick = onDisplayModeChange, modifier = Modifier.size(32.dp)) {
                 val grid = displayMode == HomeLibraryDisplayMode.Grid
                 Icon(if (grid) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
-                    if (grid) "切换为垂直列表" else "切换为网格", tint = foreground, modifier = Modifier.size(22.dp))
+                    if (grid) "切换为垂直列表" else "切换为网格", tint = foreground, modifier = Modifier.size(16.dp))
             }
         }
     }
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val inline = maxWidth >= 148.dp + 88.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+        // OTK-08：保留用户确认的 32dp 工具按钮及 16dp 图标。
+        // 工具区域声明宽度为 96dp，另留 4dp 间隔；极窄或大字体环境再另起一行。
+        val inline = maxWidth >= 100.dp + 88.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
         if (inline) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 tabs(Modifier.weight(1f))

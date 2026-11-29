@@ -92,14 +92,15 @@ private fun IntegratedSample(dark: Boolean = false, initialView: HomeView = Home
                     anime.add(AnimeEntity(id = "preview-added-$i", title = "新增示例番剧 $i", currentStatus = "plan", createdAt = i.toLong()))
                     dialogTitle = "已增加一部示例想看番剧"
                 },
-                onAddSeriesClick = { val i = seriesNames.size; seriesNames["preview-added-series-$i"] = "新增示例系列 $i"; dialogTitle = "已增加一个示例系列" },
-                gridRowsState = state.libraryGridRowsState, listState = state.libraryListState) },
+                onAddSeriesClick = { val i = seriesNames.size; seriesNames["preview-added-series-$i"] = "新增示例系列 $i"; dialogTitle = "已增加一个示例系列" }) },
             libraryContent = { info, header, controls ->
                 HomeLibraryFeed(result.value, if (library.displayMode == HomeLibraryDisplayMode.Grid) state.libraryGridRowsState else state.libraryListState,
                     library.displayMode, library.selectedTab, library.query,
                     onAnimeClick = { id -> dialogTitle = anime.firstOrNull { it.id == id }?.title },
                     onSeriesClick = { id -> dialogTitle = seriesNames[id] ?: "示例系列" },
-                    gridSpacing = info.gridSpacing, scrollableHeader = header, pinnedControls = controls)
+                    gridSpacing = info.gridSpacing, scrollableHeader = header, pinnedControls = controls,
+                    categoryBrowseState = state.categoryBrowseState,
+                    browseCriteria = HomeBrowseCriteria(library.query.trim(), library.folded, library.sortMode))
             },
             memoriesContent = if (memoriesAvailable) { info, header ->
                 LazyColumn(state = state.memoriesListState, modifier = Modifier.fillMaxSize(),

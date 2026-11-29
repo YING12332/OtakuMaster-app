@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -158,6 +160,10 @@ fun OtakuNavigationScaffold(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
+    // OTK-08 C-R1：输入法占用底部空间时暂时隐藏底部应用导航。
+    // 保留 safeDrawing，页面内容仍避让系统键盘及安全区域。
+    val imeOccupiesSpace = WindowInsets.ime.getBottom(density) > 0
+
     // 导航框架统一持有共享滑块状态。
     // 当整个框架销毁时，清除未完成的动画及手势会话。
     DisposableEffect(sliderState) {
@@ -213,14 +219,29 @@ fun OtakuNavigationScaffold(
         // 根据处理系统安全区域后的实际空间，而不是整个设备的物理屏幕尺寸决定导航形式。
         // 手机竖屏通常采用底部导航；宽屏或部分横屏环境采用侧边导航；
         // 二级页面可以隐藏一级导航。
-        val navigationLayout = calculateNavigationLayout(
+        // 只冻结键盘造成的临时高度变化，避免横屏侧栏误切换为底栏。
+        // 真实窗口宽度、字体变化后重新计算导航布局。
+        var lastUnobscuredHeight by remember(availableWidth, fontScale, navigationLayoutConfig) {
+            mutableStateOf(availableHeight)
+        }
+        SideEffect {
+            if (!imeOccupiesSpace) lastUnobscuredHeight = availableHeight
+        }
+        val preferredLayout = calculateNavigationLayout(
             availableWidth = availableWidth,
-            availableHeight = availableHeight,
+            availableHeight = if (imeOccupiesSpace) lastUnobscuredHeight else availableHeight,
             showPrimaryNavigation = navigationState.showPrimaryNavigation,
             mode = navigationMode,
             fontScale = fontScale,
             config = navigationLayoutConfig
         )
+        // 仅隐藏底栏，不占用空白空间；侧栏保持正常显示。
+        // 使用实际导航形式构造 scaffoldInfo，沿用现有滑块生命周期管理。
+        val navigationLayout = if (imeOccupiesSpace && preferredLayout == OtakuNavigationLayout.Bottom) {
+            OtakuNavigationLayout.Hidden
+        } else {
+            preferredLayout
+        }
         val scaffoldInfo = OtakuNavigationScaffoldInfo(
             navigationLayout = navigationLayout,
             availableWidth = availableWidth,

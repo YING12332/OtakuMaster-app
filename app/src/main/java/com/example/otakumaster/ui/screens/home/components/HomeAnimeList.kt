@@ -1,7 +1,10 @@
 package com.example.otakumaster.ui.screens.home.components
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
@@ -45,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -66,6 +70,10 @@ import com.example.otakumaster.ui.components.cover.OtakuCoverType
 import com.example.otakumaster.ui.screens.home.model.AnimeStatusTab
 import com.example.otakumaster.ui.screens.home.model.HomeLibraryDisplayMode
 import com.example.otakumaster.ui.screens.home.model.HomeLibrarySort
+import com.example.otakumaster.ui.screens.home.model.HomeBrowseKey
+import com.example.otakumaster.ui.screens.home.model.HomeBrowseCriteria
+import com.example.otakumaster.ui.screens.home.model.HomeCategoryBrowseState
+import com.example.otakumaster.ui.screens.home.model.rememberHomeCategoryFeedState
 import com.example.otakumaster.utils.CopyToClipboard.copyTextToClipboard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -104,7 +112,8 @@ fun HomeAnimeList(
     sortMode: HomeLibrarySort = HomeLibrarySort.Recent,
     gridRowsState: LazyListState? = null,
     listState: LazyListState? = null,
-    pinnedControls: (@Composable () -> Unit)? = null
+    pinnedControls: (@Composable () -> Unit)? = null,
+    categoryBrowseState: HomeCategoryBrowseState? = null
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as OtakuMasterApp
@@ -157,6 +166,18 @@ fun HomeAnimeList(
             Log.e("OtakuHomeLibrary", "番剧库查询失败", e)
             requestState.value = lastContent.value?.copy(isRefreshing = false, refreshFailed = true) ?: HomeGridResult.Error
         }
+    }
+
+    // OTK-08 D：沿用原有按请求隔离及取消保护，不在手势拖动中查询。
+    // 正式首页将查询反馈与真实作品位置交给同一共享头部协调器。
+    if (categoryBrowseState != null && gridRowsState != null && listState != null &&
+        scrollableHeader != null && pinnedControls != null) {
+        HomeLibraryFeed(result, if (displayMode == HomeLibraryDisplayMode.Grid) gridRowsState else listState,
+            displayMode, selectedTab, query, onAnimeClick, onSeriesClick, modifier, contentPadding,
+            gridSpacing, scrollableHeader, pinnedControls, onRetry = { retry++ },
+            categoryBrowseState = categoryBrowseState,
+            browseCriteria = HomeBrowseCriteria(query.trim(), folded, sortMode))
+        return
     }
 
     if (gridRowsState != null && listState != null) {
@@ -283,6 +304,7 @@ fun HomeAnimeList(
  * Compose 2024.04.01 的 LazyColumn 支持 stickyHeader；不依赖较新 LazyGrid stickyHeader API。
  * 自适应网格由等宽行组成，每行只组合可见单元；List 模式一行一个作品。
  */
+@SuppressLint("UnusedBoxWithConstraintsScope")
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeLibraryFeed(
@@ -298,7 +320,9 @@ fun HomeLibraryFeed(
     gridSpacing: androidx.compose.ui.unit.Dp = 10.dp,
     scrollableHeader: (@Composable () -> Unit)? = null,
     pinnedControls: (@Composable () -> Unit)? = null,
-    onRetry: (() -> Unit)? = null
+    onRetry: (() -> Unit)? = null,
+    categoryBrowseState: HomeCategoryBrowseState? = null,
+    browseCriteria: HomeBrowseCriteria? = null
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -316,11 +340,33 @@ fun HomeLibraryFeed(
         val controlsScroll = rememberScrollState()
         val rows = remember(result, columns) { (result as? HomeGridResult.Content)?.items.orEmpty().chunked(columns) }
         val pinnedKey = "home_library_controls"
+        val managed = categoryBrowseState != null && browseCriteria != null &&
+            scrollableHeader != null && pinnedControls != null
+        val rowKeys = remember(rows) { rows.map { row -> row.map { it.key } } }
+        val feedState = if (managed) {
+            rememberHomeCategoryFeedState(categoryBrowseState!!, HomeBrowseKey(selectedTab, displayMode),
+                browseCriteria!!, rowKeys, columns, result is HomeGridResult.Content,
+                if (result == HomeGridResult.Error) "home_error" else "home_loading")
+        } else state
+
+        // OTK-08 D：仅在分类取得新内容后轻量淡入；输入框、头部、工具及列表容器不参与。
+        // 同分类搜索、排序、刷新不触发分类切换动画。
+        val bodyAlpha = remember { Animatable(1f) }
+        var lastShownTab by remember { mutableStateOf(selectedTab) }
+        LaunchedEffect(managed, selectedTab, result is HomeGridResult.Content) {
+            bodyAlpha.snapTo(1f)
+            if (managed && result is HomeGridResult.Content && lastShownTab != selectedTab) {
+                lastShownTab = selectedTab
+                bodyAlpha.snapTo(.65f)
+                bodyAlpha.animateTo(1f, tween(150))
+            }
+        }
+        val bodyFade = if (managed) Modifier.graphicsLayer { alpha = bodyAlpha.value } else Modifier
         // 条件变化时保留已吸顶状态；不让短 Loading 项把搜索栏跳回头部下面。
         // 不复用其他查询条件的数据；切换网格/列表使用各自滚动控制器。
         val pinIndex = if (scrollableHeader == null) 0 else 1
-        val pinWhenLoading = remember(state, result is HomeGridResult.Loading) {
-            result is HomeGridResult.Loading && pinnedControls != null && state.firstVisibleItemIndex >= pinIndex
+        val pinWhenLoading = remember(feedState, result is HomeGridResult.Loading) {
+            !managed && result is HomeGridResult.Loading && pinnedControls != null && feedState.firstVisibleItemIndex >= pinIndex
         }
         // 短列表/空列表也能滚到搜索栏吸顶，不必人为追加整屏空白。
         // 只计算共享头部之后的内容高度；实际测量后用尾部 Spacer 补足最小滚动范围。
@@ -344,15 +390,15 @@ fun HomeLibraryFeed(
         }
         // 先给予足够滚动范围，再根据可见项实测精确收回多余空间。
         // 条件变化时不让短反馈把已吸顶的工具栏强行拉回顶部卡片下方。
-        var tailHeight by remember(state, bodyKeys, bodyTarget, enableTail, result, innerWidth, fontScale, spacing) {
+        var tailHeight by remember(feedState, bodyKeys, bodyTarget, enableTail, result, innerWidth, fontScale, spacing) {
             mutableIntStateOf(if (enableTail) bodyTarget else 0)
         }
-        LaunchedEffect(state, bodyKeys, bodyTarget, enableTail, result, innerWidth, fontScale, spacing) {
+        LaunchedEffect(feedState, bodyKeys, bodyTarget, enableTail, result, innerWidth, fontScale, spacing) {
             if (!enableTail) return@LaunchedEffect
             val keys = bodyKeys.toHashSet()
             val measured = HashMap<Any, Int>()
             var enough = false
-            snapshotFlow { state.layoutInfo.visibleItemsInfo.map { it.key to it.size } }.collect { visible ->
+            snapshotFlow { feedState.layoutInfo.visibleItemsInfo.map { it.key to it.size } }.collect { visible ->
                 if (!enough) {
                     visible.forEach { (key, size) -> if (key in keys) measured[key] = size }
                     val knownHeight = measured.values.sumOf { it.toLong() }
@@ -366,7 +412,7 @@ fun HomeLibraryFeed(
                 }
             }
         }
-        LazyColumn(state = state, modifier = Modifier.fillMaxSize().testTag("home_library_feed"),
+        LazyColumn(state = feedState, modifier = Modifier.fillMaxSize().testTag("home_library_feed"),
             contentPadding = contentPadding) {
             if (scrollableHeader != null) item(key = "home_header", contentType = "header") { scrollableHeader() }
             if (pinnedControls != null) stickyHeader(key = pinnedKey, contentType = "controls") {
@@ -386,7 +432,7 @@ fun HomeLibraryFeed(
                 is HomeGridResult.Content -> {
                     // 顶部数量统计，跟随列表滚动。分组数不是实际系列总数。
                     item(key = "home_counts", contentType = "counts") {
-                        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(bodyFade.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("番剧 ${result.animeCount} 部 · 分组 ${result.groupCount} 个",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (result.refreshFailed) {
@@ -399,11 +445,13 @@ fun HomeLibraryFeed(
                         }
                     }
                     if (result.items.isEmpty()) item(key = "home_empty") {
-                        HomeGridFeedback(if (selectedTab == AnimeStatusTab.ALL && query.isBlank()) "暂无番剧" else "没有符合条件的番剧")
+                        Box(bodyFade.fillMaxWidth()) {
+                            HomeGridFeedback(if (selectedTab == AnimeStatusTab.ALL && query.isBlank()) "暂无番剧" else "没有符合条件的番剧")
+                        }
                     } else {
                         lazyListItems(rows, key = { row -> "${displayMode.name}_row_${row.first().key}" },
                             contentType = { displayMode.name }) { row ->
-                            Row(Modifier.fillMaxWidth().padding(bottom = spacing), horizontalArrangement = Arrangement.spacedBy(spacing)) {
+                            Row(bodyFade.fillMaxWidth().padding(bottom = spacing), horizontalArrangement = Arrangement.spacedBy(spacing)) {
                                 row.forEach { item ->
                                     // 行的首项作为稳定 key；内部按真实作品 ID 保持封面及点击对象稳定。
                                     androidx.compose.runtime.key(item.key) {
@@ -427,8 +475,8 @@ fun HomeLibraryFeed(
                 Spacer(Modifier.height(with(density) { tailHeight.toDp() }))
             }
         }
-        LaunchedEffect(state, result is HomeGridResult.Loading, pinWhenLoading) {
-            if (pinWhenLoading) state.scrollToItem(pinIndex)
+        LaunchedEffect(feedState, result is HomeGridResult.Loading, pinWhenLoading) {
+            if (pinWhenLoading) feedState.scrollToItem(pinIndex)
         }
     }
 }
@@ -490,6 +538,7 @@ private fun SeriesCard(
  * 通过 minLines 预留实际字体行高，避免固定海报比例裁切大字体。
  * 长按仍复制完整标题；省略仅影响显示。
  */
+@SuppressLint("UnusedBoxWithConstraintsScope")
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HomeTextCard(

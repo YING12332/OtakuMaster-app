@@ -175,7 +175,7 @@ fun HomeSearchRow(
             // 而不是整个搜索区域的最大高度。
             //
             // 当字体放大时，搜索区域可以自然增高。
-            .heightIn(min = 48.dp),
+            .heightIn(min = 40.dp),
 
         verticalAlignment = Alignment.CenterVertically
 
@@ -201,7 +201,7 @@ fun HomeSearchRow(
                 // 不挤占右侧添加操作区域。
                 .weight(1f)
 
-                .heightIn(min = 48.dp),
+                .heightIn(min = 40.dp),
 
             cursorBrush = SolidColor(
                 MaterialTheme.colorScheme.primary
@@ -218,7 +218,7 @@ fun HomeSearchRow(
 
                         .fillMaxWidth()
 
-                        .heightIn(min = 48.dp)
+                        .heightIn(min = 40.dp)
 
                         .clip(searchShape)
 
@@ -248,7 +248,7 @@ fun HomeSearchRow(
                         // 因此不额外创建重复的操作语义。
                         contentDescription = null,
 
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(18.dp),
 
                         tint =
                             MaterialTheme
@@ -268,7 +268,7 @@ fun HomeSearchRow(
 
                             // 输入区域可以根据字体自然增高，
                             // 不再强制填满一个固定高度的父容器。
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = 4.dp),
 
                         contentAlignment =
                             Alignment.CenterStart
@@ -314,7 +314,7 @@ fun HomeSearchRow(
 
                             modifier = Modifier
 
-                                .size(48.dp)
+                                .size(40.dp)
 
                                 .clip(
                                     RoundedCornerShape(24.dp)
@@ -365,7 +365,7 @@ fun HomeSearchRow(
                         // 保留原有设计意图，
                         // 避免搜索文字变化时输入区域明显跳动。
                         Spacer(
-                            modifier = Modifier.width(48.dp)
+                            modifier = Modifier.width(40.dp)
                         )
                     }
                 }
@@ -391,10 +391,10 @@ fun HomeSearchRow(
 
                 modifier = Modifier
 
-                    .size(48.dp)
+                    .size(40.dp)
 
                     .clip(
-                        RoundedCornerShape(24.dp)
+                        RoundedCornerShape(18.dp)
                     )
 
                     .clickable(
@@ -503,7 +503,7 @@ fun HomeSearchRow(
 
                     modifier = Modifier
 
-                        .heightIn(min = 48.dp),
+                        .heightIn(min = 40.dp),
 
                     contentPadding = PaddingValues(
 
@@ -544,7 +544,7 @@ fun HomeSearchRow(
 
                     modifier = Modifier
 
-                        .heightIn(min = 48.dp),
+                        .heightIn(min = 40.dp),
 
                     contentPadding = PaddingValues(
 

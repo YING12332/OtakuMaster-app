@@ -221,6 +221,10 @@ data class HomeLayoutInfo internal constructor(
  *
  * 实际头部高度必须与当前布局模式、
  * 当前宽度及字体缩放条件相匹配。
+ *
+ * OTK-08 C-R1：modeReferenceHeight 只用于选择视觉布局模式。
+ * 输入法临时占用高度时，可传入键盘出现前的高度，
+ * 实际内容高度、头部可用空间及滚动判断仍使用 availableHeight。
  */
 fun calculateHomeLayout(
 
@@ -232,7 +236,9 @@ fun calculateHomeLayout(
 
     config: HomeLayoutConfig = HomeLayoutConfig(),
 
-    measuredHeaderHeight: Dp? = null
+    measuredHeaderHeight: Dp? = null,
+
+    modeReferenceHeight: Dp = availableHeight
 
 ): HomeLayoutInfo {
 
@@ -267,6 +273,10 @@ fun calculateHomeLayout(
                         )
     ) {
         "measuredHeaderHeight 必须为空或有限非负数"
+    }
+
+    require(modeReferenceHeight.value.isFinite() && modeReferenceHeight.value >= 0f) {
+        "modeReferenceHeight 必须是有限非负数"
     }
 
     // ---------- 2. 计算字体缩放影响 ----------
@@ -305,7 +315,8 @@ fun calculateHomeLayout(
 
     val mode = when {
 
-        availableHeight < effectiveCompactHeightBreakpoint -> {
+        // 输入法只缩短可视内容区，不主动切换页面的视觉模式。
+        modeReferenceHeight < effectiveCompactHeightBreakpoint -> {
 
             HomeLayoutMode.CompactHeight
         }

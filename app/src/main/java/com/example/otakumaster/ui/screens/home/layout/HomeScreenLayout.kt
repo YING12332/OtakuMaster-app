@@ -7,12 +7,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -159,6 +165,9 @@ fun HomeScreenLayout(
 
     val fontScale = density.fontScale
 
+    // 使用实际 IME Insets，而不是搜索框焦点判断键盘是否占用空间。
+    val imeOccupiesSpace = WindowInsets.ime.getBottom(density) > 0
+
     BoxWithConstraints(
 
         modifier = modifier
@@ -190,6 +199,17 @@ fun HomeScreenLayout(
 
         val availableHeight = maxHeight
 
+        // OTK-08 C-R1：保留最近一次无键盘遮挡的页面高度。
+        // 窗口宽度、字体或布局配置改变时重新建立参考值。
+        // 真实可用高度仍参与内容测量，不把页面画到键盘后面。
+        var lastUnobscuredHeight by remember(availableWidth, fontScale, config) {
+            mutableStateOf(availableHeight)
+        }
+        SideEffect {
+            if (!imeOccupiesSpace) lastUnobscuredHeight = availableHeight
+        }
+        val modeReferenceHeight = if (imeOccupiesSpace) lastUnobscuredHeight else availableHeight
+
         val calculatedLayoutInfo = remember(
 
             availableWidth,
@@ -200,7 +220,9 @@ fun HomeScreenLayout(
 
             config,
 
-            measuredHeaderHeight
+            measuredHeaderHeight,
+
+            modeReferenceHeight
 
         ) {
 
@@ -214,7 +236,9 @@ fun HomeScreenLayout(
 
                 config = config,
 
-                measuredHeaderHeight = measuredHeaderHeight
+                measuredHeaderHeight = measuredHeaderHeight,
+
+                modeReferenceHeight = modeReferenceHeight
             )
         }
 

@@ -73,9 +73,8 @@ fun HomeScreen(navController: NavHostController) {
             //                onSortSelected = { sortLabel = it }
             HomeLibraryControls(library,
                 onAddAnimeClick = { navController.navigate(AppRoute.AddAnime.route) },
-                onAddSeriesClick = { navController.navigate(AppRoute.AddSeries.route) },
-                gridRowsState = homeState.libraryGridRowsState,
-                listState = homeState.libraryListState)
+                onAddSeriesClick = { navController.navigate(AppRoute.AddSeries.route) })
+            // OTK-08 D：正式列表由 categoryBrowseState 协调；不再让工具栏异步滚动旧控制器。
         },
         headerAction = { HomeRandomAnimeAction() },
         libraryContent = { info, header, controls ->
@@ -95,7 +94,8 @@ fun HomeScreen(navController: NavHostController) {
                 sortMode = library.sortMode,
                 gridRowsState = homeState.libraryGridRowsState,
                 listState = homeState.libraryListState,
-                pinnedControls = controls
+                pinnedControls = controls,
+                categoryBrowseState = homeState.categoryBrowseState
             )
         }
         // OTK-37 完成真实回忆内容后再传入 memoriesContent 并启用 memoriesAvailable。
