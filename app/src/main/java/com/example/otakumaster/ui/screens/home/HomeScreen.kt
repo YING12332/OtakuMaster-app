@@ -1,6 +1,5 @@
 package com.example.otakumaster.ui.screens.home
 
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -13,14 +12,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.example.otakumaster.OtakuMasterApp
 import com.example.otakumaster.ui.navigation.AppRoute
-import com.example.otakumaster.ui.screens.home.components.HomeAnimeList
+import com.example.otakumaster.ui.screens.home.components.HomeSearchLibraryFeed
+import com.example.otakumaster.core.search.SearchDocumentBuilder
+import com.example.otakumaster.core.search.pinyin.AndroidIcuPinyinProvider
+import com.example.otakumaster.data.repository.HomeSearchRepository
+import com.example.otakumaster.ui.screens.home.search.HomeSearchIndex
+import com.example.otakumaster.ui.screens.home.search.HomeSearchRequest
+import com.example.otakumaster.ui.screens.home.search.homeSearchPresentation
+import com.example.otakumaster.ui.screens.home.search.rememberHomeSearchController
 import com.example.otakumaster.ui.screens.home.components.HomeLibraryControls
 import com.example.otakumaster.ui.screens.home.components.HomeRandomAnimeAction
 import com.example.otakumaster.ui.screens.home.layout.HomeDualViewLayout
+import com.example.otakumaster.ui.screens.home.model.HomeLibraryDisplayMode
 import com.example.otakumaster.ui.screens.home.model.rememberHomeDualViewState
 import com.example.otakumaster.ui.screens.home.model.rememberHomeStatisticsState
 
@@ -40,15 +46,24 @@ fun HomeScreen(navController: NavHostController) {
     val library = homeState.library
     var statisticsRetry by remember { mutableStateOf(0) }
     val statistics by rememberHomeStatisticsState(repo, statisticsRetry)
-    var refreshKey by remember { mutableStateOf(0) }
+    // OTK-09 G：搜索源独立于原有统计；关键词、展示方式、主题和 IME 不重建观察。
+    val searchRepo = remember(app) { HomeSearchRepository(app.database) }
+    val observe = remember(searchRepo) { searchRepo::observeRecords }
+    val index = remember(app) { HomeSearchIndex(SearchDocumentBuilder(AndroidIcuPinyinProvider())) }
+    val request = remember(library.query, library.selectedTab, library.folded, library.sortMode) {
+        HomeSearchRequest.fromRaw(library.query, library.selectedTab, library.folded, library.sortMode)
+    }
+    val searchController = rememberHomeSearchController(observe, index, request)
+    val presentation = homeSearchPresentation(searchController, request)
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, searchController) {
         // 组合首次进入本身会查询；只有后续 resume 才额外刷新（详情返回、前后台切换）。
         var hasResumed = false
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 if (hasResumed) {
-                    refreshKey++
+                    // Room 已自动监听三张表；恢复页面时保留显式刷新兜底，不由搜索输入触发。
+                    searchController?.refresh()
                     statisticsRetry++
                 }
                 hasResumed = true
@@ -78,24 +93,19 @@ fun HomeScreen(navController: NavHostController) {
         },
         headerAction = { HomeRandomAnimeAction() },
         libraryContent = { info, header, controls ->
-            HomeAnimeList(
-                selectedTab = library.selectedTab,
-                query = library.query,
-                folded = library.folded,
-                gridState = homeState.libraryGridState,
+            HomeSearchLibraryFeed(
+                presentation = presentation,
+                state = if (library.displayMode == HomeLibraryDisplayMode.Grid)
+                    homeState.libraryGridRowsState else homeState.libraryListState,
+                displayMode = library.displayMode,
+                browseState = homeState.categoryBrowseState,
                 onAnimeClick = { animeId -> navController.navigate(AppRoute.AnimeDetail.create(animeId)) },
                 onSeriesClick = { seriesId -> navController.navigate(AppRoute.SeriesDetail.create(seriesId)) },
                 // HomeScreenLayout 已统一处理横向边距，不再重复扣除。
-                contentPadding = PaddingValues(bottom = 12.dp),
                 gridSpacing = info.gridSpacing,
                 scrollableHeader = header,
-                refreshKey = refreshKey,
-                displayMode = library.displayMode,
-                sortMode = library.sortMode,
-                gridRowsState = homeState.libraryGridRowsState,
-                listState = homeState.libraryListState,
                 pinnedControls = controls,
-                categoryBrowseState = homeState.categoryBrowseState
+                onRetry = { searchController?.retry() }
             )
         }
         // OTK-37 完成真实回忆内容后再传入 memoriesContent 并启用 memoriesAvailable。

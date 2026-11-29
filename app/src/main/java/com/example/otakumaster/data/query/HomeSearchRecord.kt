@@ -1,0 +1,17 @@
+package com.example.otakumaster.data.query
+
+/**
+ * OTK-09 D1：只读搜索投影，不是 Entity，不进入备份或数据库 Schema。
+ * seriesId 保留原关联；seriesName 为 null 表示无关联或系列不存在/已软删除。
+ * effectiveUpdatedAt 与旧列表的时间排序口径相同。
+ * 仅供检索和首页展示，不得作为完整 AnimeEntity 写回数据库。
+ */
+data class HomeSearchRecord(
+    val id: String,
+    val title: String,
+    val currentStatus: String,
+    val seriesId: String?,
+    val seriesName: String?,
+    val createdAt: Long,
+    val effectiveUpdatedAt: Long
+)

@@ -16,6 +16,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -27,6 +35,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
@@ -74,6 +84,7 @@ import com.example.otakumaster.R
  * 本组件只处理自身内部的布局，
  * 不重复添加页面级边距。
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun HomeSearchRow(
 
@@ -108,6 +119,14 @@ fun HomeSearchRow(
     modifier: Modifier = Modifier
 
 ) {
+
+    // OTK-09 F：保留输入法组合、光标和选区；外部清空时同步，选择变化不触发搜索。
+    // 拼音本身是合法搜索词，所以组合中的实际文本仍即时参与匹配，不强制等候候选词提交。
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    var fieldValue by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
+    val displayedValue = if (fieldValue.text == query) fieldValue else TextFieldValue(query, TextRange(query.length))
+    SideEffect { if (fieldValue != displayedValue) fieldValue = displayedValue }
 
     // 控制菜单展开/关闭。
     //
@@ -175,6 +194,7 @@ fun HomeSearchRow(
             // 而不是整个搜索区域的最大高度。
             //
             // 当字体放大时，搜索区域可以自然增高。
+            // OTK-08 用户确认最终最小高度为 40.dp，上述 48.dp 为旧方案。
             .heightIn(min = 40.dp),
 
         verticalAlignment = Alignment.CenterVertically
@@ -183,9 +203,18 @@ fun HomeSearchRow(
 
         BasicTextField(
 
-            value = query,
+            value = displayedValue,
 
-            onValueChange = onQueryChange,
+            onValueChange = { value ->
+                val changed = value.text != fieldValue.text
+                fieldValue = value
+                if (changed) onQueryChange(value.text)
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = {
+                focusManager.clearFocus()
+                keyboard?.hide()
+            }),
 
             // 保留单行搜索。
             //
@@ -200,6 +229,7 @@ fun HomeSearchRow(
                 // 搜索框使用剩余可用宽度，
                 // 不挤占右侧添加操作区域。
                 .weight(1f)
+                .testTag("home_search_input")
 
                 .heightIn(min = 40.dp),
 
@@ -332,6 +362,7 @@ fun HomeSearchRow(
                                     onClickLabel = "清空搜索",
 
                                     onClick = {
+                                        fieldValue = TextFieldValue("")
                                         onQueryChange("")
                                     }
                                 ),

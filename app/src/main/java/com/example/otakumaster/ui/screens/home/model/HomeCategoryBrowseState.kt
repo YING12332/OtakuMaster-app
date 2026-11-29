@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 /**
  * OTK-08 D：五种分类 × 两种展示方式的独立锚点，以及唯一共享头部状态。
  * 仅保存当前有效搜索/排序/折叠条件下最多十组小型锚点，不缓存十份数据库结果。
+ * OTK-09 F：搜索期间最多另外保存十组普通浏览锚点；唯一共享头部不分组。
  * 在同一个 UI 线程内使用。存储不是用于驱动重组的状态，实际滚动由 LazyListState 承担。
  */
 class HomeCategoryBrowseState internal constructor(
@@ -28,7 +29,7 @@ class HomeCategoryBrowseState internal constructor(
         // 不把上一个数据集的布局信息当成本次数据集；反馈和尾部也有各自的 key。
         if (visible.key != session.expectedKey(index)) return stored
         return captureHomeBrowsePosition(stored, session.key, session.rows, session.columns,
-            session.hasContent, index, offset)
+            session.hasContent && session.captureAnchors, index, offset)
     }
 
     internal fun attach(session: HomeBrowseSession) {
@@ -48,23 +49,32 @@ class HomeCategoryBrowseState internal constructor(
             save = { state ->
                 val data = state.snapshot()
                 buildList<Any> {
+                    // 整数版本标记与旧 Saver 的首个字符串字段区分，兼容 OTK-08 状态。
+                    add(2)
                     add(data.criteria?.keyword ?: "")
                     add(data.criteria?.folded ?: false)
                     add(data.criteria?.sort?.name ?: "")
                     add(data.headerOffsetPx ?: -1)
-                    data.anchors.forEach { (key, anchor) ->
-                        add(key.tab.name); add(key.mode.name); add(anchor.kind.name)
-                        add(anchor.itemKey); add(anchor.itemIndex); add(anchor.offsetPx); add(anchor.columns)
+                    fun writeAnchors(anchors: Map<HomeBrowseKey, HomeBrowseAnchor>) {
+                        add(anchors.size)
+                        anchors.forEach { (key, anchor) ->
+                            add(key.tab.name); add(key.mode.name); add(anchor.kind.name)
+                            add(anchor.itemKey); add(anchor.itemIndex); add(anchor.offsetPx); add(anchor.columns)
+                        }
                     }
+                    writeAnchors(data.anchors)
+                    writeAnchors(data.normalAnchors)
                 }
             },
             restore = { saved ->
-                val sort = HomeLibrarySort.entries.firstOrNull { it.name == saved.getOrNull(2) }
-                val criteria = sort?.let { HomeBrowseCriteria(saved.getOrNull(0) as? String ?: "",
-                    saved.getOrNull(1) as? Boolean ?: false, it) }
-                val header = (saved.getOrNull(3) as? Int ?: 0).let { if (it < 0) null else it }
-                val anchors = buildMap<HomeBrowseKey, HomeBrowseAnchor> {
-                    if (criteria != null) for (i in 4 until saved.size - 6 step 7) {
+                val version2 = saved.firstOrNull() == 2
+                val base = if (version2) 1 else 0
+                val sort = HomeLibrarySort.entries.firstOrNull { it.name == saved.getOrNull(base + 2) }
+                val criteria = sort?.let { HomeBrowseCriteria(saved.getOrNull(base) as? String ?: "",
+                    saved.getOrNull(base + 1) as? Boolean ?: false, it) }
+                val header = (saved.getOrNull(base + 3) as? Int ?: 0).let { if (it < 0) null else it }
+                fun readAnchors(start: Int, count: Int): Map<HomeBrowseKey, HomeBrowseAnchor> = buildMap {
+                    if (criteria != null) for (i in start until minOf(saved.size - 6, start + count * 7) step 7) {
                         val tab = AnimeStatusTab.entries.firstOrNull { it.name == saved[i] } ?: continue
                         val mode = HomeLibraryDisplayMode.entries.firstOrNull { it.name == saved[i + 1] } ?: continue
                         val kind = HomeBrowseAnchorKind.entries.firstOrNull { it.name == saved[i + 2] } ?: continue
@@ -74,7 +84,14 @@ class HomeCategoryBrowseState internal constructor(
                             (saved[i + 6] as? Int ?: 1).coerceAtLeast(1)))
                     }
                 }
-                HomeCategoryBrowseState(HomeBrowseSnapshot(criteria, header, anchors))
+                val count = if (version2) (saved.getOrNull(5) as? Int ?: 0).coerceIn(0, 10)
+                    else ((saved.size - 4) / 7).coerceIn(0, 10)
+                val anchors = readAnchors(if (version2) 6 else 4, count)
+                val normalStart = 6 + count * 7
+                val normal = if (version2 && !criteria?.keyword.isNullOrEmpty())
+                    readAnchors(normalStart + 1, (saved.getOrNull(normalStart) as? Int ?: 0).coerceIn(0, 10))
+                    else emptyMap()
+                HomeCategoryBrowseState(HomeBrowseSnapshot(criteria, header, anchors, normal))
             }
         )
     }
@@ -87,7 +104,8 @@ internal class HomeBrowseSession(
     val columns: Int,
     val hasContent: Boolean,
     val feedbackKey: String,
-    val state: LazyListState
+    val state: LazyListState,
+    val captureAnchors: Boolean = true
 ) {
     fun expectedKey(index: Int): String? = when (index) {
         HOME_BROWSE_HEADER_INDEX -> "home_header"
@@ -120,12 +138,13 @@ internal fun rememberHomeCategoryFeedState(
     rows: List<List<String>>,
     columns: Int,
     hasContent: Boolean,
-    feedbackKey: String
+    feedbackKey: String,
+    captureAnchors: Boolean = true
 ): LazyListState {
-    val session = remember(browse, key, criteria, rows, columns, hasContent, feedbackKey) {
+    val session = remember(browse, key, criteria, rows, columns, hasContent, feedbackKey, captureAnchors) {
         val position = resolveHomeBrowsePosition(browse.snapshot().forCriteria(criteria), key, rows, columns, hasContent)
         HomeBrowseSession(key, criteria, rows, columns, hasContent, feedbackKey,
-            LazyListState(position.index, position.offsetPx))
+            LazyListState(position.index, position.offsetPx), captureAnchors)
     }
     DisposableEffect(browse, session) {
         browse.attach(session)

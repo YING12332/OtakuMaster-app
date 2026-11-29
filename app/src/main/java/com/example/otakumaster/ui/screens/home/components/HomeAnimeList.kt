@@ -38,6 +38,8 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,6 +76,9 @@ import com.example.otakumaster.ui.screens.home.model.HomeBrowseKey
 import com.example.otakumaster.ui.screens.home.model.HomeBrowseCriteria
 import com.example.otakumaster.ui.screens.home.model.HomeCategoryBrowseState
 import com.example.otakumaster.ui.screens.home.model.rememberHomeCategoryFeedState
+import com.example.otakumaster.core.search.SearchRange
+import com.example.otakumaster.ui.screens.home.search.HomeSearchItem
+import com.example.otakumaster.ui.screens.home.search.HomeSearchPresentation
 import com.example.otakumaster.utils.CopyToClipboard.copyTextToClipboard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
@@ -322,7 +327,8 @@ fun HomeLibraryFeed(
     pinnedControls: (@Composable () -> Unit)? = null,
     onRetry: (() -> Unit)? = null,
     categoryBrowseState: HomeCategoryBrowseState? = null,
-    browseCriteria: HomeBrowseCriteria? = null
+    browseCriteria: HomeBrowseCriteria? = null,
+    searchPresentation: HomeSearchPresentation? = null
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -338,7 +344,27 @@ fun HomeLibraryFeed(
         // 极矮窗口至少留出一小段正文；仅在物理空间不足时允许吸顶区内部滚动。
         val controlsMaxHeight = (maxHeight - minOf(48.dp, maxHeight / 3f)).coerceAtLeast(0.dp)
         val controlsScroll = rememberScrollState()
-        val rows = remember(result, columns) { (result as? HomeGridResult.Content)?.items.orEmpty().chunked(columns) }
+        // OTK-09 E/G：新搜索直接使用轻量卡片数据；旧 Preview 和调用方仍兼容原实体。
+        val searchResult = searchPresentation?.displayed
+        val cards = remember(result, searchResult) {
+            if (searchResult != null) searchResult.items.map { item ->
+                when (item) {
+                    is HomeSearchItem.Anime -> HomeFeedCard(item.key, item.record.id, item.displayTitle,
+                        item.record.currentStatus.toZhStatus(), false, item.highlightRanges)
+                    is HomeSearchItem.Series -> HomeFeedCard(item.key, item.seriesId, item.displayTitle,
+                        "共 ${item.count} 部", true, item.highlightRanges)
+                }
+            } else (result as? HomeGridResult.Content)?.items.orEmpty().map { item ->
+                when (item) {
+                    is HomeListItem.Anime -> HomeFeedCard(item.key, item.anime.id, item.displayTitle,
+                        item.anime.currentStatus.toZhStatus(), false)
+                    is HomeListItem.Series -> HomeFeedCard(item.key, item.seriesId, item.displayTitle,
+                        "共 ${item.count} 部", true)
+                }
+            }
+        }
+        val rows = remember(cards, columns) { cards.chunked(columns) }
+        val currentContent = result is HomeGridResult.Content && (searchPresentation?.ready != false)
         val pinnedKey = "home_library_controls"
         val managed = categoryBrowseState != null && browseCriteria != null &&
             scrollableHeader != null && pinnedControls != null
@@ -346,24 +372,28 @@ fun HomeLibraryFeed(
         val feedState = if (managed) {
             rememberHomeCategoryFeedState(categoryBrowseState!!, HomeBrowseKey(selectedTab, displayMode),
                 browseCriteria!!, rowKeys, columns, result is HomeGridResult.Content,
-                if (result == HomeGridResult.Error) "home_error" else "home_loading")
+                if (result == HomeGridResult.Error) "home_error" else "home_loading",
+                captureAnchors = currentContent)
         } else state
 
         // OTK-08 D：仅在分类取得新内容后轻量淡入；输入框、头部、工具及列表容器不参与。
         // 同分类搜索、排序、刷新不触发分类切换动画。
         val bodyAlpha = remember { Animatable(1f) }
         var lastShownTab by remember { mutableStateOf(selectedTab) }
-        LaunchedEffect(managed, selectedTab, result is HomeGridResult.Content) {
+        LaunchedEffect(managed, selectedTab, currentContent) {
             bodyAlpha.snapTo(1f)
-            if (managed && result is HomeGridResult.Content && lastShownTab != selectedTab) {
+            if (managed && currentContent && lastShownTab != selectedTab) {
                 lastShownTab = selectedTab
                 bodyAlpha.snapTo(.65f)
                 bodyAlpha.animateTo(1f, tween(150))
             }
         }
         val bodyFade = if (managed) Modifier.graphicsLayer { alpha = bodyAlpha.value } else Modifier
+        val cardFade = if (searchPresentation?.stale == true && (searchPresentation.showProgress || searchPresentation.failed))
+            Modifier.graphicsLayer { alpha = .55f } else Modifier
         // 条件变化时保留已吸顶状态；不让短 Loading 项把搜索栏跳回头部下面。
         // 不复用其他查询条件的数据；切换网格/列表使用各自滚动控制器。
+        // OTK-09 例外：明确标注的旧结果只用于暂时显示，不允许点击或记录正文锚点。
         val pinIndex = if (scrollableHeader == null) 0 else 1
         val pinWhenLoading = remember(feedState, result is HomeGridResult.Loading) {
             !managed && result is HomeGridResult.Loading && pinnedControls != null && feedState.firstVisibleItemIndex >= pinIndex
@@ -371,7 +401,7 @@ fun HomeLibraryFeed(
         // 短列表/空列表也能滚到搜索栏吸顶，不必人为追加整屏空白。
         // 只计算共享头部之后的内容高度；实际测量后用尾部 Spacer 补足最小滚动范围。
         val enableTail = scrollableHeader != null && pinnedControls != null
-        val bodyKeys = remember(result, columns, displayMode, pinnedControls != null) {
+        val bodyKeys = remember(result, rowKeys, columns, displayMode, pinnedControls != null) {
             buildList<String> {
                 if (pinnedControls != null) add(pinnedKey)
                 when (result) {
@@ -379,7 +409,7 @@ fun HomeLibraryFeed(
                     HomeGridResult.Error -> add("home_error")
                     is HomeGridResult.Content -> {
                         add("home_counts")
-                        if (result.items.isEmpty()) add("home_empty")
+                        if (rows.isEmpty()) add("home_empty")
                         else rows.forEach { add("${displayMode.name}_row_${it.first().key}") }
                     }
                 }
@@ -390,10 +420,12 @@ fun HomeLibraryFeed(
         }
         // 先给予足够滚动范围，再根据可见项实测精确收回多余空间。
         // 条件变化时不让短反馈把已吸顶的工具栏强行拉回顶部卡片下方。
-        var tailHeight by remember(feedState, bodyKeys, bodyTarget, enableTail, result, innerWidth, fontScale, spacing) {
+        var tailHeight by remember(feedState, bodyKeys, bodyTarget, enableTail, result, innerWidth, fontScale, spacing,
+            searchPresentation?.showProgress, searchPresentation?.failed, searchPresentation?.stale) {
             mutableIntStateOf(if (enableTail) bodyTarget else 0)
         }
-        LaunchedEffect(feedState, bodyKeys, bodyTarget, enableTail, result, innerWidth, fontScale, spacing) {
+        LaunchedEffect(feedState, bodyKeys, bodyTarget, enableTail, result, innerWidth, fontScale, spacing,
+            searchPresentation?.showProgress, searchPresentation?.failed, searchPresentation?.stale) {
             if (!enableTail) return@LaunchedEffect
             val keys = bodyKeys.toHashSet()
             val measured = HashMap<Any, Int>()
@@ -424,17 +456,25 @@ fun HomeLibraryFeed(
             }
             when (result) {
                 HomeGridResult.Loading -> item(key = "home_loading") {
-                    HomeGridFeedback("加载中…", loading = true)
+                    HomeGridFeedback(if (searchPresentation?.request?.keyword?.isNotEmpty() == true) "正在搜索…" else "加载中…", loading = true)
                 }
                 HomeGridResult.Error -> item(key = "home_error") {
-                    HomeGridFeedback("加载失败，请重试", onRetry = onRetry)
+                    HomeGridFeedback(searchPresentation?.errorMessage ?: "加载失败，请重试", onRetry = onRetry)
                 }
                 is HomeGridResult.Content -> {
                     // 顶部数量统计，跟随列表滚动。分组数不是实际系列总数。
                     item(key = "home_counts", contentType = "counts") {
                         Column(bodyFade.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("番剧 ${result.animeCount} 部 · 分组 ${result.groupCount} 个",
+                            Text(searchPresentation?.countsText ?: "番剧 ${result.animeCount} 部 · 分组 ${result.groupCount} 个",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (searchPresentation?.failed == true) {
+                                Text(searchPresentation.errorMessage, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error)
+                                if (onRetry != null) TextButton(onClick = onRetry) { Text("重试") }
+                            } else if (searchPresentation?.stale == true && searchPresentation.showProgress) {
+                                Text(searchPresentation.progressMessage, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                             if (result.refreshFailed) {
                                 Text("刷新失败，当前显示上次查询结果", style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error)
@@ -444,24 +484,21 @@ fun HomeLibraryFeed(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    if (result.items.isEmpty()) item(key = "home_empty") {
+                    if (rows.isEmpty()) item(key = "home_empty") {
                         Box(bodyFade.fillMaxWidth()) {
-                            HomeGridFeedback(if (selectedTab == AnimeStatusTab.ALL && query.isBlank()) "暂无番剧" else "没有符合条件的番剧")
+                            HomeGridFeedback(searchPresentation?.emptyMessage ?: if (selectedTab == AnimeStatusTab.ALL && query.isBlank()) "暂无番剧" else "没有符合条件的番剧")
                         }
                     } else {
                         lazyListItems(rows, key = { row -> "${displayMode.name}_row_${row.first().key}" },
                             contentType = { displayMode.name }) { row ->
-                            Row(bodyFade.fillMaxWidth().padding(bottom = spacing), horizontalArrangement = Arrangement.spacedBy(spacing)) {
+                            Row(bodyFade.then(cardFade).fillMaxWidth().padding(bottom = spacing), horizontalArrangement = Arrangement.spacedBy(spacing)) {
                                 row.forEach { item ->
                                     // 行的首项作为稳定 key；内部按真实作品 ID 保持封面及点击对象稳定。
                                     androidx.compose.runtime.key(item.key) {
                                         Box(Modifier.weight(1f)) {
-                                            when (item) {
-                                                is HomeListItem.Anime -> AnimeCard(item.anime.title, item.anime.id,
-                                                    item.anime.currentStatus.toZhStatus(), { onAnimeClick(item.anime.id) }, context, displayMode)
-                                                is HomeListItem.Series -> SeriesCard(item.seriesName, item.seriesId,
-                                                    "共 ${item.count} 部", { onSeriesClick(item.seriesId) }, context, displayMode)
-                                            }
+                                            HomeTextCard(item.title, item.id, item.sub, item.isSeries,
+                                                { if (item.isSeries) onSeriesClick(item.id) else onAnimeClick(item.id) },
+                                                context, displayMode, item.highlights, enabled = currentContent)
                                         }
                                     }
                                 }
@@ -475,11 +512,40 @@ fun HomeLibraryFeed(
                 Spacer(Modifier.height(with(density) { tailHeight.toDp() }))
             }
         }
+        // 深处浏览时数量行可能已滚出，慢刷新/失败仍需有可见的反馈和重试入口。
+        // 仅在旧结果暂留且数量行不可见时显示临时浮层，不占布局高度，不移动共享头部。
+        if (searchPresentation?.stale == true && (searchPresentation.showProgress || searchPresentation.failed)) {
+            val countsVisible by remember(feedState) {
+                derivedStateOf {
+                    val info = feedState.layoutInfo
+                    val controlsBottom = info.visibleItemsInfo.firstOrNull { it.key == pinnedKey }
+                        ?.let { it.offset + it.size } ?: info.viewportStartOffset
+                    info.visibleItemsInfo.any { it.key == "home_counts" &&
+                        it.offset + it.size > maxOf(controlsBottom, info.viewportStartOffset) &&
+                        it.offset < info.viewportEndOffset }
+                }
+            }
+            if (!countsVisible) Surface(
+                modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp).testTag("home_search_transient_feedback"),
+                shape = RoundedCornerShape(16.dp), tonalElevation = 3.dp
+            ) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (searchPresentation.failed) searchPresentation.errorMessage else searchPresentation.progressMessage,
+                        modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall,
+                        color = if (searchPresentation.failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                    if (searchPresentation.failed && onRetry != null) TextButton(onClick = onRetry) { Text("重试") }
+                }
+            }
+        }
         LaunchedEffect(feedState, result is HomeGridResult.Loading, pinWhenLoading) {
             if (pinWhenLoading) feedState.scrollToItem(pinIndex)
         }
     }
 }
+
+/** 正式搜索及旧实体列表共享的卡片显示字段，不含数据库实体。 */
+private data class HomeFeedCard(val key: String, val id: String, val title: String, val sub: String,
+                                val isSeries: Boolean, val highlights: List<SearchRange> = emptyList())
 
 /** 查询结果不可拆分发布；取消不是错误。 */
 sealed interface HomeGridResult {
@@ -548,7 +614,9 @@ private fun HomeTextCard(
     isSeries: Boolean,
     onClick: () -> Unit,
     context: Context,
-    displayMode: HomeLibraryDisplayMode = HomeLibraryDisplayMode.Grid
+    displayMode: HomeLibraryDisplayMode = HomeLibraryDisplayMode.Grid,
+    highlights: List<SearchRange> = emptyList(),
+    enabled: Boolean = true
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     ElevatedCard(
@@ -559,6 +627,7 @@ private fun HomeTextCard(
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
+                enabled = enabled,
                 onLongClick = { if (title.isNotBlank()) copyTextToClipboard(context, title) },
                 onClick = onClick
             )
@@ -573,7 +642,7 @@ private fun HomeTextCard(
                         format = OtakuCoverFormat.Portrait,
                         coverType = if (isSeries) OtakuCoverType.Series else OtakuCoverType.Anime,
                         modifier = Modifier.width(coverWidth), shape = RoundedCornerShape(10.dp))
-                    HomeCardInformation(title, sub, isSeries, Modifier.weight(1f), compact = true)
+                    HomeCardInformation(title, sub, isSeries, Modifier.weight(1f), compact = true, highlights = highlights)
                 }
             }
         } else {
@@ -592,20 +661,22 @@ private fun HomeTextCard(
                     bottomEnd = 0.dp
                 )
             )
-            HomeCardInformation(title, sub, isSeries, Modifier.fillMaxWidth())
+            HomeCardInformation(title, sub, isSeries, Modifier.fillMaxWidth(), highlights = highlights)
         }
     }
 }
 
 @Composable
 private fun HomeCardInformation(title: String, sub: String, isSeries: Boolean,
-                                modifier: Modifier = Modifier, compact: Boolean = false) {
+                                modifier: Modifier = Modifier, compact: Boolean = false,
+                                highlights: List<SearchRange> = emptyList()) {
     // 封面与信息区独立布局，长标题不会挤压封面。
     Column(
         modifier = modifier.padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 10.dp)
     ) {
-        Text(
+        if (highlights.isNotEmpty()) HomeSearchHighlightedText(title, highlights)
+        else Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,

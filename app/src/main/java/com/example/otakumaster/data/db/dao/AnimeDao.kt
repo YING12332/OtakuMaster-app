@@ -9,6 +9,7 @@ import androidx.room.Update
 import androidx.sqlite.db.SupportSQLiteQuery
 import com.example.otakumaster.data.db.entities.AnimeEntity
 import com.example.otakumaster.data.query.LibraryStatistics
+import com.example.otakumaster.data.query.HomeSearchRecord
 import kotlinx.coroutines.flow.Flow
 
 // G-R1：同一份只读 SQL 同时供首次快照和持续观察使用。
@@ -19,6 +20,23 @@ private const val HOME_LIBRARY_STATISTICS_SQL = """
            (SELECT COUNT(*) FROM anime_series WHERE isDeleted = 0) AS seriesCount,
            COUNT(CASE WHEN currentStatus = 'plan' THEN 1 END) AS planCount
     FROM anime WHERE isDeleted = 0
+"""
+
+// OTK-09 D1：只读投影，同时观察番剧、系列及状态事件。
+// 与原列表一致，仅取当前状态的最新事件；无对应事件则回退创建时间。
+// ID 固定排序用于稳定快照比较，不是最终 UI 排序。
+private const val HOME_SEARCH_RECORDS_SQL = """
+    SELECT a.id AS id, a.title AS title, a.currentStatus AS currentStatus,
+           a.seriesId AS seriesId, s.name AS seriesName, a.createdAt AS createdAt,
+           IFNULL(e.maxChangedAt, a.createdAt) AS effectiveUpdatedAt
+    FROM anime a
+    LEFT JOIN (
+        SELECT animeId, status, MAX(changedAt) AS maxChangedAt
+        FROM anime_status_event GROUP BY animeId, status
+    ) e ON a.id = e.animeId AND a.currentStatus = e.status
+    LEFT JOIN anime_series s ON a.seriesId = s.id AND s.isDeleted = 0
+    WHERE a.isDeleted = 0
+    ORDER BY a.id ASC
 """
 
 @Dao
@@ -76,4 +94,10 @@ interface AnimeDao {
     // G-R1：先读取真实快照，即使观察订阅尚未发出首个值也能显示数据。
     @Query(HOME_LIBRARY_STATISTICS_SQL)
     suspend fun getLibraryStatistics(): LibraryStatistics
+    // ---------- OTK-09 D1：本地搜索快照（不读取简介、标签或扩展 JSON） ----------
+    @Query(HOME_SEARCH_RECORDS_SQL)
+    fun observeHomeSearchRecords(): Flow<List<HomeSearchRecord>>
+
+    @Query(HOME_SEARCH_RECORDS_SQL)
+    suspend fun getHomeSearchRecords(): List<HomeSearchRecord>
 }

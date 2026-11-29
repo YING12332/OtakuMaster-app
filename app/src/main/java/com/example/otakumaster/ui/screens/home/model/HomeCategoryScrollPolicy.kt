@@ -10,10 +10,25 @@ data class HomeBrowseCriteria(val keyword: String, val folded: Boolean, val sort
 data class HomeBrowseSnapshot(
     val criteria: HomeBrowseCriteria? = null,
     val headerOffsetPx: Int? = 0,
-    val anchors: Map<HomeBrowseKey, HomeBrowseAnchor> = emptyMap()
+    val anchors: Map<HomeBrowseKey, HomeBrowseAnchor> = emptyMap(),
+    // OTK-09 F：搜索期间暂存普通浏览的十组锚点；不保留历史搜索词。
+    val normalAnchors: Map<HomeBrowseKey, HomeBrowseAnchor> = emptyMap()
 ) {
-    fun forCriteria(next: HomeBrowseCriteria): HomeBrowseSnapshot =
-        if (criteria == next) this else copy(criteria = next, anchors = emptyMap())
+    fun forCriteria(next: HomeBrowseCriteria): HomeBrowseSnapshot {
+        val old = criteria
+        if (old == next) return this
+        // 排序或聚合改变会影响两组正文的排列，统一失效，头部始终独立。
+        if (old == null || old.folded != next.folded || old.sort != next.sort) {
+            return copy(criteria = next, anchors = emptyMap(), normalAnchors = emptyMap())
+        }
+        return when {
+            old.keyword.isEmpty() && next.keyword.isNotEmpty() ->
+                copy(criteria = next, anchors = emptyMap(), normalAnchors = anchors)
+            next.keyword.isEmpty() ->
+                copy(criteria = next, anchors = normalAnchors, normalAnchors = emptyMap())
+            else -> copy(criteria = next, anchors = emptyMap())
+        }
+    }
 }
 
 enum class HomeBrowseAnchorKind { Start, Counts, Item }

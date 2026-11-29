@@ -8,10 +8,15 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.otakumaster.data.db.entities.AnimeEntity
 import com.example.otakumaster.data.query.LibraryStatistics
+import com.example.otakumaster.data.query.HomeSearchRecord
+import com.example.otakumaster.core.search.SearchDocumentBuilder
+import com.example.otakumaster.core.search.pinyin.AndroidIcuPinyinProvider
+import com.example.otakumaster.ui.screens.home.search.*
 import com.example.otakumaster.ui.screens.home.layout.HomeDualViewLayout
 import com.example.otakumaster.ui.screens.home.components.*
 import com.example.otakumaster.ui.screens.home.model.*
@@ -26,7 +31,7 @@ private fun IntegratedSample(dark: Boolean = false, initialView: HomeView = Home
         val state = rememberHomeDualViewState(initialLibraryState = HomeUiState(displayMode = initialMode),
             initialView = initialView, memoriesAvailable = memoriesAvailable)
         val library = state.library
-        val titles = remember { listOf("葬送的芙莉莲", "CLANNAD", "けいおん！", "Fate/Zero", "【我推的孩子】", "转生之后的漫长异世界冒险故事".repeat(15), "Fate/stay night", "夏目友人帐") }
+        val titles = remember { listOf("葬送的芙莉莲", "CLANNAD", "けいおん！", "Fate/Zero", "【我推的孩子】", "转生之后的漫长异世界冒险故事".repeat(15), "Fate/stay night", "夏目友人帐", "夏日重现") }
         val seriesNames = remember { mutableStateMapOf("fate" to "Fate 系列", "sample" to "示例系列", "empty" to "尚未收录作品的空系列") }
         val anime = remember {
             mutableStateListOf<AnimeEntity>().apply {
@@ -46,34 +51,37 @@ private fun IntegratedSample(dark: Boolean = false, initialView: HomeView = Home
             fullSnapshot.count { it.currentStatus == "watching" }.toLong(), seriesNames.size.toLong(),
             fullSnapshot.count { it.currentStatus == "plan" }.toLong()))
         // 本地预览使用等价的基础筛选及排序；真实数据查询仍走正式 Repository（含状态事件排序）。
-        val matching = remember(fullSnapshot, library.query, library.selectedTab, library.sortMode) {
-            val status = when (library.selectedTab) {
-                AnimeStatusTab.ALL -> null
-                AnimeStatusTab.PLAN -> "plan"
-                AnimeStatusTab.WATCHING -> "watching"
-                AnimeStatusTab.COMPLETED -> "completed"
-                AnimeStatusTab.DROPPED -> "dropped"
-            }
-            val filtered = fullSnapshot.filter { (status == null || it.currentStatus == status) &&
-                it.title.contains(library.query.trim(), ignoreCase = true) }
-            when (library.sortMode) {
-                HomeLibrarySort.Recent -> filtered.sortedByDescending { it.createdAt }
-                HomeLibrarySort.Oldest -> filtered.sortedBy { it.createdAt }
-                HomeLibrarySort.NameAscending -> filtered.sortedBy { homeTitleSortKey(it.title) }
-                HomeLibrarySort.NameDescending -> filtered.sortedByDescending { homeTitleSortKey(it.title) }
-            }
+        // OTK-09：互动预览现在复用正式搜索核心及状态控制器，只替换数据源。
+        val observe = remember(anime, seriesNames) {
+            { snapshotFlow {
+                anime.map { record -> HomeSearchRecord(record.id, record.title, record.currentStatus,
+                    record.seriesId, record.seriesId?.let { seriesNames[it] }, record.createdAt, record.createdAt) }
+            } }
         }
-        val names = seriesNames.toMap()
-        val groups = matching.mapNotNull { it.seriesId }.distinct().size + matching.count { it.seriesId.isNullOrBlank() }
-        val sort = library.sortMode
-        val folded = library.folded
+        val index = remember { HomeSearchIndex(SearchDocumentBuilder(AndroidIcuPinyinProvider())) }
+        val request = remember(library.query, library.selectedTab, library.folded, library.sortMode) {
+            HomeSearchRequest.fromRaw(library.query, library.selectedTab, library.folded, library.sortMode)
+        }
         // 非折叠首次渲染直接提供样本，Android Studio 静态 Preview 也有实际列表。
-        val result = remember(matching, folded, sort, names) {
-            mutableStateOf<HomeGridResult>(HomeGridResult.Content(matching.map { HomeListItem.Anime(it) }, matching.size, groups))
-        }
-        LaunchedEffect(result) {
-            result.value = HomeGridResult.Content(buildHomeListItems(matching, folded, sort) { names[it] }, matching.size, groups)
-        }
+        // 上述为旧预览方案；新异步预览应使用 Interactive Preview 或真机验证完整结果。
+        val controller = rememberHomeSearchController(observe, index, request)
+        val actual = homeSearchPresentation(controller, request)
+        // 静态 Preview 可能不执行异步 effect；默认条件下仍直接绘制示例卡片，
+        // 互动预览的查询、分类、排序等操作由正式控制器完成。
+        val presentation = if (LocalInspectionMode.current && actual.displayed == null && !actual.failed &&
+            request == HomeSearchRequest.fromRaw()) {
+            remember(fullSnapshot, request, seriesNames.toMap()) {
+                val rows = fullSnapshot.sortedByDescending { it.createdAt }.map { record ->
+                    val data = HomeSearchRecord(record.id, record.title, record.currentStatus, record.seriesId,
+                        record.seriesId?.let { seriesNames[it] }, record.createdAt, record.createdAt)
+                    HomeSearchItem.Anime(data, emptyList())
+                }
+                val groups = fullSnapshot.mapNotNull { it.seriesId?.takeIf { id -> id.isNotBlank() } }.distinct().size +
+                    fullSnapshot.count { it.seriesId.isNullOrBlank() }
+                HomeSearchPresentation.from(HomeSearchUiState.Ready(HomeSearchResult(request, rows,
+                    rows.size, rows.size, rows.size, groups)), request)
+            }
+        } else actual
         fun pickRandom() {
             val candidates = anime.filter { it.currentStatus == "plan" }
             val item = (if (candidates.size > 1) candidates.filter { it.id != lastRandom } else candidates).randomOrNull()
@@ -94,13 +102,13 @@ private fun IntegratedSample(dark: Boolean = false, initialView: HomeView = Home
                 },
                 onAddSeriesClick = { val i = seriesNames.size; seriesNames["preview-added-series-$i"] = "新增示例系列 $i"; dialogTitle = "已增加一个示例系列" }) },
             libraryContent = { info, header, controls ->
-                HomeLibraryFeed(result.value, if (library.displayMode == HomeLibraryDisplayMode.Grid) state.libraryGridRowsState else state.libraryListState,
-                    library.displayMode, library.selectedTab, library.query,
+                HomeSearchLibraryFeed(presentation,
+                    if (library.displayMode == HomeLibraryDisplayMode.Grid) state.libraryGridRowsState else state.libraryListState,
+                    library.displayMode, state.categoryBrowseState,
                     onAnimeClick = { id -> dialogTitle = anime.firstOrNull { it.id == id }?.title },
                     onSeriesClick = { id -> dialogTitle = seriesNames[id] ?: "示例系列" },
                     gridSpacing = info.gridSpacing, scrollableHeader = header, pinnedControls = controls,
-                    categoryBrowseState = state.categoryBrowseState,
-                    browseCriteria = HomeBrowseCriteria(library.query.trim(), library.folded, library.sortMode))
+                    onRetry = { controller?.retry() })
             },
             memoriesContent = if (memoriesAvailable) { info, header ->
                 LazyColumn(state = state.memoriesListState, modifier = Modifier.fillMaxSize(),
