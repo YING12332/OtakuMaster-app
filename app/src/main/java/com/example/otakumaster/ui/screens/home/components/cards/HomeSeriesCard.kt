@@ -30,30 +30,71 @@ import com.example.otakumaster.ui.screens.home.search.HomeSeriesDistribution
 
 /** 详情按钮与主体点击独立；箭头仅指示当前展开状态。 */
 @Composable
-internal fun HomeSeriesCardActions(expanded: Boolean, enabled: Boolean, onDetail: () -> Unit) {
-    val rotation by animateFloatAsState(if (expanded) 180f else 0f, tween(180), label = "series_arrow")
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = if (expanded) "已展开" else "已收起",
-            modifier = Modifier.size(18.dp).rotate(rotation), tint = MaterialTheme.colorScheme.onSurface)
-        IconButton(onClick = onDetail, enabled = enabled,
-            modifier = Modifier.testTag("home_series_detail")) {
-            Icon(painterResource(R.drawable.ic_series), contentDescription = "系列详情",
-                modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface)
+internal fun HomeSeriesCardActions(
+    expanded: Boolean,
+    enabled: Boolean,
+    onDetail: () -> Unit,
+    showArrow: Boolean = true
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // OTK-11 R1：列表模式保留箭头，网格模式将箭头移至信息行。
+        if (showArrow) {
+            HomeSeriesExpansionArrow(expanded)
+        }
+
+        IconButton(
+            onClick = onDetail,
+            enabled = enabled,
+            modifier = Modifier.testTag("home_series_detail")
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_series),
+                contentDescription = "系列详情",
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurface
+            )
         }
     }
 }
 
 /** 折叠卡片仍只占原信息行，窄屏优先保留数量。 */
 @Composable
-internal fun HomeSeriesCardSummary(series: HomeSearchItem.Series, listMode: Boolean) {
-    Row(Modifier.fillMaxWidth().padding(vertical = if (listMode) 0.dp else 2.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Text(series.countLabel, style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-            softWrap = false, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(2f))
+internal fun HomeSeriesCardSummary(
+    series: HomeSearchItem.Series,
+    listMode: Boolean,
+    expanded: Boolean? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = if (listMode) 0.dp else 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = series.countLabel,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(2f)
+        )
+
         Spacer(Modifier.width(4.dp))
-        HomeSeriesDistributionBar(series.distribution, Modifier.weight(1f))
+
+        HomeSeriesDistributionBar(
+            distribution = series.distribution,
+            modifier = Modifier.weight(1f)
+        )
+
+        // OTK-11 R1：网格模式在状态分布条右侧显示展开箭头。
+        if (!listMode && expanded != null) {
+            Spacer(Modifier.width(4.dp))
+
+            HomeSeriesExpansionArrow(expanded)
+        }
     }
 }
 
@@ -108,4 +149,25 @@ internal fun HomeSeriesPanelHeader(series: HomeSearchItem.Series, enabled: Boole
             }
         }
     }
+}
+
+/** OTK-11 R1：独立展开箭头，供网格信息行及列表操作区复用。 */
+@Composable
+private fun HomeSeriesExpansionArrow(
+    expanded: Boolean
+) {
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(180),
+        label = "series_arrow"
+    )
+
+    Icon(
+        imageVector = Icons.Filled.KeyboardArrowDown,
+        contentDescription = if (expanded) "已展开" else "已收起",
+        modifier = Modifier
+            .size(18.dp)
+            .rotate(rotation),
+        tint = MaterialTheme.colorScheme.onSurface
+    )
 }
