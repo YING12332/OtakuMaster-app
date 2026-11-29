@@ -16,7 +16,7 @@ data class HomeSearchPresentation(
             request.keyword.isNotEmpty() -> "搜索结果"
             else -> "番剧"
         }
-        return "$prefix ${result.animeCount} 部 · 分组 ${result.groupCount} 个"
+        return "$prefix ${result.animeCount} 部 · 系列 ${result.groupCount} 个"
     }
     val emptyMessage: String get() = if (stale) "上次结果为空" else when (displayed?.emptyReason) {
         HomeSearchEmptyReason.LibraryEmpty -> "暂无番剧"

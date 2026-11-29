@@ -103,8 +103,47 @@ class HomeSearchRoomTest {
             dao.insert(original)
             val repo = HomeSearchRepository(db)
             val before = repo.getRecords()
-            dao.update(original.copy(description = "新的简介", tags = listOf("测试"), episode = 5, extraJson = "{\"test\":true}"))
+            dao.update(original.copy(description = "新的简介", extraJson = "{\"test\":true}"))
             assertEquals(before, repo.getRecords())
+        } finally { db.close() }
+    }
+    // OTK-10：集数与标签已成为投影字段，不再属于上一个测试的非搜索字段。
+    @Test fun metadataProjectionPreservesNullableEpisodeAndTagOrder() = runBlocking {
+        val db = database()
+        try {
+            val dao = db.animeDao()
+            dao.insert(AnimeEntity(id = "a", title = "零", currentStatus = "plan", createdAt = 1))
+            dao.insert(AnimeEntity(id = "b", title = "空", currentStatus = "plan", createdAt = 2,
+                episode = null, tags = listOf("奇幻", "含,逗号", "\"引号\"", "日本語")))
+            dao.insert(AnimeEntity(id = "c", title = "负值", currentStatus = "watching", createdAt = 3,
+                episode = -1, tags = listOf("原始标签")))
+            val rows = dao.getHomeSearchRecords()
+            assertEquals(listOf(0, null, -1), rows.map { it.episode })
+            assertEquals(emptyList<String>(), rows[0].tags)
+            assertEquals(listOf("奇幻", "含,逗号", "\"引号\"", "日本語"), rows[1].tags)
+            assertEquals(listOf("原始标签"), rows[2].tags)
+        } finally { db.close() }
+    }
+
+    @Test fun observesEpisodeAndTagsWithoutChangingIdentity() = runBlocking {
+        val db = database()
+        try {
+            val dao = db.animeDao()
+            val original = AnimeEntity(id = "a", title = "Fate", currentStatus = "watching", createdAt = 10)
+            dao.insert(original)
+            val repo = HomeSearchRepository(db)
+            val snapshots = Channel<List<HomeSearchRecord>>(Channel.UNLIMITED)
+            val job = launch { repo.observeRecords().collect { snapshots.send(it) } }
+            try {
+                val before = withTimeout(10_000L) { snapshots.receive() }.single()
+                dao.update(original.copy(episode = 12))
+                val progress = withTimeout(10_000L) { snapshots.receive() }.single()
+                assertEquals(before.copy(episode = 12), progress)
+                dao.update(original.copy(episode = 12, tags = listOf("战斗", "奇幻")))
+                val tagged = withTimeout(10_000L) { snapshots.receive() }.single()
+                assertEquals(progress.copy(tags = listOf("战斗", "奇幻")), tagged)
+                assertEquals(listOf(tagged), repo.getRecords())
+            } finally { job.cancelAndJoin(); snapshots.close() }
         } finally { db.close() }
     }
 }

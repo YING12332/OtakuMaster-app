@@ -18,6 +18,8 @@ import com.example.otakumaster.ui.navigation.AppRoute
 import com.example.otakumaster.ui.screens.home.components.HomeSearchLibraryFeed
 import com.example.otakumaster.core.search.SearchDocumentBuilder
 import com.example.otakumaster.core.search.pinyin.AndroidIcuPinyinProvider
+import com.example.otakumaster.data.preferences.HomePreferences
+import com.example.otakumaster.ui.screens.home.model.HomeUiState
 import com.example.otakumaster.data.repository.HomeSearchRepository
 import com.example.otakumaster.ui.screens.home.search.HomeSearchIndex
 import com.example.otakumaster.ui.screens.home.search.HomeSearchRequest
@@ -42,7 +44,10 @@ fun HomeScreen(navController: NavHostController) {
     // 搜索框的输入内容、状态按钮的状态、折叠按钮状态均由 C2/D4 统一持有。
     // 排序按钮状态：原计划 OTK-12；G-R1 提前接入基础排序，OTK-12 仍负责高级筛选。
     // 原有固定 55dp / 45dp 容器已取消，由实际内容测量。
-    val homeState = rememberHomeDualViewState(memoriesAvailable = false)
+    // OTK-10：仅在首次创建且无 Saver 恢复值时使用长期展示偏好。
+    val preferences = remember(app) { HomePreferences(app) }
+    val initialLibrary = remember(preferences) { HomeUiState(displayMode = preferences.readDisplayMode()) }
+    val homeState = rememberHomeDualViewState(initialLibraryState = initialLibrary, memoriesAvailable = false)
     val library = homeState.library
     var statisticsRetry by remember { mutableStateOf(0) }
     val statistics by rememberHomeStatisticsState(repo, statisticsRetry)
@@ -88,7 +93,8 @@ fun HomeScreen(navController: NavHostController) {
             //                onSortSelected = { sortLabel = it }
             HomeLibraryControls(library,
                 onAddAnimeClick = { navController.navigate(AppRoute.AddAnime.route) },
-                onAddSeriesClick = { navController.navigate(AppRoute.AddSeries.route) })
+                onAddSeriesClick = { navController.navigate(AppRoute.AddSeries.route) },
+                onDisplayModeChanged = preferences::saveDisplayMode)
             // OTK-08 D：正式列表由 categoryBrowseState 协调；不再让工具栏异步滚动旧控制器。
         },
         headerAction = { HomeRandomAnimeAction() },

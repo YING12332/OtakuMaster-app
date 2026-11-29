@@ -28,7 +28,8 @@ private const val HOME_LIBRARY_STATISTICS_SQL = """
 private const val HOME_SEARCH_RECORDS_SQL = """
     SELECT a.id AS id, a.title AS title, a.currentStatus AS currentStatus,
            a.seriesId AS seriesId, s.name AS seriesName, a.createdAt AS createdAt,
-           IFNULL(e.maxChangedAt, a.createdAt) AS effectiveUpdatedAt
+           IFNULL(e.maxChangedAt, a.createdAt) AS effectiveUpdatedAt,
+           a.episode AS episode, a.tags AS tags
     FROM anime a
     LEFT JOIN (
         SELECT animeId, status, MAX(changedAt) AS maxChangedAt
@@ -95,6 +96,7 @@ interface AnimeDao {
     @Query(HOME_LIBRARY_STATISTICS_SQL)
     suspend fun getLibraryStatistics(): LibraryStatistics
     // ---------- OTK-09 D1：本地搜索快照（不读取简介、标签或扩展 JSON） ----------
+    // OTK-10：上述 D1 注释为历史说明；现读取已有 episode/tags，仍不读取简介及扩展 JSON。
     @Query(HOME_SEARCH_RECORDS_SQL)
     fun observeHomeSearchRecords(): Flow<List<HomeSearchRecord>>
 

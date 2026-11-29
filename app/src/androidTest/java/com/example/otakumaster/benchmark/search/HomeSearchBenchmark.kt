@@ -36,6 +36,7 @@ internal object HomeSearchBenchmark {
     private data class Workload(val name: String, val request: HomeSearchRequest)
     private val workloads = listOf(
         Workload("pinyin_initial", HomeSearchRequest.fromRaw("xrcx")),
+        Workload("full_pinyin", HomeSearchRequest.fromRaw("xia")),
         Workload("english_initial", HomeSearchRequest.fromRaw("fs")),
         Workload("broad_letter", HomeSearchRequest.fromRaw("a")),
         Workload("no_hit", HomeSearchRequest.fromRaw("§§不存在§§")),
@@ -80,7 +81,11 @@ internal object HomeSearchBenchmark {
                 if (work.name == "no_hit") check(count == 0)
                 if (work.name == "all_name_sort") check(count == size)
                 if (work.name == "pinyin_initial" || work.name == "english_initial") check(count > 0)
-                if (work.name == "broad_letter") check(result.items.none { it.displayTitle.startsWith("夏日重现") })
+                if (work.name == "broad_letter") check(result.items.all { it.displayTitle.contains("a", ignoreCase = true) })
+                if (work.name == "full_pinyin") {
+                    check(count > 0)
+                    check(result.items.none { it.displayTitle.startsWith("魔法少女小圆") })
+                }
             }
             times.sort()
             emit("QUERY size=$size unique=$unique case=${work.name} hits=$count groups=$groups n=$samples p50_ms=${fmt(times[times.size / 2])} max_ms=${fmt(times.last())}")

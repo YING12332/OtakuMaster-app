@@ -32,7 +32,8 @@ fun HomeLibraryControls(
     onAddSeriesClick: () -> Unit,
     modifier: Modifier = Modifier,
     gridRowsState: LazyListState? = null,
-    listState: LazyListState? = null
+    listState: LazyListState? = null,
+    onDisplayModeChanged: (HomeLibraryDisplayMode) -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     fun toggleDisplayMode() {
@@ -43,7 +44,10 @@ fun HomeLibraryControls(
         // 已经浏览过的目标模式仍恢复其独立位置，不覆盖其滚动锚点。
         val keepPinned = current != null && target != null && current.firstVisibleItemIndex >= 1 &&
             target.firstVisibleItemIndex == 0 && target.firstVisibleItemScrollOffset == 0
-        library.updateDisplayMode(if (fromGrid) HomeLibraryDisplayMode.List else HomeLibraryDisplayMode.Grid)
+        val mode = if (fromGrid) HomeLibraryDisplayMode.List else HomeLibraryDisplayMode.Grid
+        library.updateDisplayMode(mode)
+        // OTK-10：只有明确点击展示按钮时才保存长期偏好；不从 Preview 或重组写入。
+        onDisplayModeChanged(mode)
         if (keepPinned && target != null) scope.launch { target.scrollToItem(1) }
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {

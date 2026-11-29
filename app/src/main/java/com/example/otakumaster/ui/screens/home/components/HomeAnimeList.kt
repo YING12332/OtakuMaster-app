@@ -6,7 +6,6 @@ import android.util.Log
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -34,8 +32,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Surface
@@ -54,21 +50,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.example.otakumaster.OtakuMasterApp
-import com.example.otakumaster.R
 import com.example.otakumaster.data.query.AnimeQueryParams
 import com.example.otakumaster.data.query.AnimeScope
 import com.example.otakumaster.data.query.AnimeStatus
-import com.example.otakumaster.ui.components.cover.OtakuAnimeCover
-import com.example.otakumaster.ui.components.cover.OtakuCoverFormat
-import com.example.otakumaster.ui.components.cover.OtakuCoverType
 import com.example.otakumaster.ui.screens.home.model.AnimeStatusTab
 import com.example.otakumaster.ui.screens.home.model.HomeLibraryDisplayMode
 import com.example.otakumaster.ui.screens.home.model.HomeLibrarySort
@@ -79,7 +69,6 @@ import com.example.otakumaster.ui.screens.home.model.rememberHomeCategoryFeedSta
 import com.example.otakumaster.core.search.SearchRange
 import com.example.otakumaster.ui.screens.home.search.HomeSearchItem
 import com.example.otakumaster.ui.screens.home.search.HomeSearchPresentation
-import com.example.otakumaster.utils.CopyToClipboard.copyTextToClipboard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
@@ -257,7 +246,7 @@ fun HomeAnimeList(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "番剧 ${result.animeCount} 部 · 分组 ${result.groupCount} 个",
+                            text = "番剧 ${result.animeCount} 部 · 系列 ${result.groupCount} 个",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -286,6 +275,7 @@ fun HomeAnimeList(
                                 title = item.anime.title,
                                 stableKey = item.anime.id,
                                 sub = item.anime.currentStatus.toZhStatus(),
+                                episode = item.anime.episode, tags = item.anime.tags,
                                 onClick = { onAnimeClick(item.anime.id) },
                                 context = context
                             )
@@ -335,6 +325,12 @@ fun HomeLibraryFeed(
     val fontScale = density.fontScale.coerceAtLeast(1f)
     val layoutDirection = LocalLayoutDirection.current
     val spacing = gridSpacing.coerceAtLeast(0.dp)
+    // OTK-10 R5：列表卡片纵向间距减半，网格及工具栏间距保持原状。
+    val rowSpacing = if (displayMode == HomeLibraryDisplayMode.List) {
+        spacing / 2f
+    } else {
+        spacing
+    }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val innerWidth = (maxWidth - contentPadding.calculateLeftPadding(layoutDirection) -
             contentPadding.calculateRightPadding(layoutDirection)).coerceAtLeast(0.dp)
@@ -350,14 +346,16 @@ fun HomeLibraryFeed(
             if (searchResult != null) searchResult.items.map { item ->
                 when (item) {
                     is HomeSearchItem.Anime -> HomeFeedCard(item.key, item.record.id, item.displayTitle,
-                        item.record.currentStatus.toZhStatus(), false, item.highlightRanges)
+                        item.record.currentStatus.toZhStatus(), false, item.highlightRanges,
+                        item.record.episode, item.record.tags)
                     is HomeSearchItem.Series -> HomeFeedCard(item.key, item.seriesId, item.displayTitle,
                         "共 ${item.count} 部", true, item.highlightRanges)
                 }
             } else (result as? HomeGridResult.Content)?.items.orEmpty().map { item ->
                 when (item) {
                     is HomeListItem.Anime -> HomeFeedCard(item.key, item.anime.id, item.displayTitle,
-                        item.anime.currentStatus.toZhStatus(), false)
+                        item.anime.currentStatus.toZhStatus(), false,
+                        episode = item.anime.episode, tags = item.anime.tags)
                     is HomeListItem.Series -> HomeFeedCard(item.key, item.seriesId, item.displayTitle,
                         "共 ${item.count} 部", true)
                 }
@@ -420,11 +418,12 @@ fun HomeLibraryFeed(
         }
         // 先给予足够滚动范围，再根据可见项实测精确收回多余空间。
         // 条件变化时不让短反馈把已吸顶的工具栏强行拉回顶部卡片下方。
-        var tailHeight by remember(feedState, bodyKeys, bodyTarget, enableTail, result, innerWidth, fontScale, spacing,
+        // OTK-10：集数、标签变化可能改变列表高度但不改变作品 key，成功快照变化时重新实测尾部。
+        var tailHeight by remember(feedState, bodyKeys, bodyTarget, enableTail, result, innerWidth, fontScale, spacing, searchResult,
             searchPresentation?.showProgress, searchPresentation?.failed, searchPresentation?.stale) {
             mutableIntStateOf(if (enableTail) bodyTarget else 0)
         }
-        LaunchedEffect(feedState, bodyKeys, bodyTarget, enableTail, result, innerWidth, fontScale, spacing,
+        LaunchedEffect(feedState, bodyKeys, bodyTarget, enableTail, result, innerWidth, fontScale, spacing, searchResult,
             searchPresentation?.showProgress, searchPresentation?.failed, searchPresentation?.stale) {
             if (!enableTail) return@LaunchedEffect
             val keys = bodyKeys.toHashSet()
@@ -465,7 +464,7 @@ fun HomeLibraryFeed(
                     // 顶部数量统计，跟随列表滚动。分组数不是实际系列总数。
                     item(key = "home_counts", contentType = "counts") {
                         Column(bodyFade.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(searchPresentation?.countsText ?: "番剧 ${result.animeCount} 部 · 分组 ${result.groupCount} 个",
+                            Text(searchPresentation?.countsText ?: "番剧 ${result.animeCount} 部 · 系列 ${result.groupCount} 个",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (searchPresentation?.failed == true) {
                                 Text(searchPresentation.errorMessage, style = MaterialTheme.typography.bodySmall,
@@ -491,14 +490,20 @@ fun HomeLibraryFeed(
                     } else {
                         lazyListItems(rows, key = { row -> "${displayMode.name}_row_${row.first().key}" },
                             contentType = { displayMode.name }) { row ->
-                            Row(bodyFade.then(cardFade).fillMaxWidth().padding(bottom = spacing), horizontalArrangement = Arrangement.spacedBy(spacing)) {
+                            Row(
+                                bodyFade.then(cardFade)
+                                    .fillMaxWidth()
+                                    .padding(bottom = rowSpacing),
+                                horizontalArrangement = Arrangement.spacedBy(spacing)
+                            ){
                                 row.forEach { item ->
                                     // 行的首项作为稳定 key；内部按真实作品 ID 保持封面及点击对象稳定。
                                     androidx.compose.runtime.key(item.key) {
                                         Box(Modifier.weight(1f)) {
                                             HomeTextCard(item.title, item.id, item.sub, item.isSeries,
                                                 { if (item.isSeries) onSeriesClick(item.id) else onAnimeClick(item.id) },
-                                                context, displayMode, item.highlights, enabled = currentContent)
+                                                context, displayMode, item.highlights, enabled = currentContent,
+                                                episode = item.episode, tags = item.tags)
                                         }
                                     }
                                 }
@@ -545,7 +550,8 @@ fun HomeLibraryFeed(
 
 /** 正式搜索及旧实体列表共享的卡片显示字段，不含数据库实体。 */
 private data class HomeFeedCard(val key: String, val id: String, val title: String, val sub: String,
-                                val isSeries: Boolean, val highlights: List<SearchRange> = emptyList())
+                                val isSeries: Boolean, val highlights: List<SearchRange> = emptyList(),
+                                val episode: Int? = null, val tags: List<String> = emptyList())
 
 /** 查询结果不可拆分发布；取消不是错误。 */
 sealed interface HomeGridResult {
@@ -582,9 +588,12 @@ private fun AnimeCard(
     sub: String,
     onClick: () -> Unit,
     context: Context,
-    displayMode: HomeLibraryDisplayMode = HomeLibraryDisplayMode.Grid
+    displayMode: HomeLibraryDisplayMode = HomeLibraryDisplayMode.Grid,
+    episode: Int? = null,
+    tags: List<String> = emptyList()
 ) {
-    HomeTextCard(title, stableKey, sub, false, onClick, context, displayMode)
+    HomeTextCard(title, stableKey, sub, false, onClick, context, displayMode,
+        episode = episode, tags = tags)
 }
 
 @Composable
@@ -598,113 +607,6 @@ private fun SeriesCard(
 ) {
     HomeTextCard(title, stableKey, sub, true, onClick, context, displayMode)
 }
-
-/**
- * 同一网格内统一两行标题与一行状态空间，不按原始标题长度增高。
- * 通过 minLines 预留实际字体行高，避免固定海报比例裁切大字体。
- * 长按仍复制完整标题；省略仅影响显示。
- */
-@SuppressLint("UnusedBoxWithConstraintsScope")
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun HomeTextCard(
-    title: String,
-    stableKey: String,
-    sub: String,
-    isSeries: Boolean,
-    onClick: () -> Unit,
-    context: Context,
-    displayMode: HomeLibraryDisplayMode = HomeLibraryDisplayMode.Grid,
-    highlights: List<SearchRange> = emptyList(),
-    enabled: Boolean = true
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    ElevatedCard(
-        shape = RoundedCornerShape(15.dp),
-        modifier = Modifier.fillMaxWidth()
-            .testTag("home_item_${if (isSeries) "series" else "anime"}_$stableKey")
-            // 原方案：.clickable { onClick() }；保留 combinedClickable 以支持长按复制。
-            .combinedClickable(
-                interactionSource = interactionSource,
-                indication = null,
-                enabled = enabled,
-                onLongClick = { if (title.isNotBlank()) copyTextToClipboard(context, title) },
-                onClick = onClick
-            )
-    ) {
-        if (displayMode == HomeLibraryDisplayMode.List) {
-            // G-R1：垂直列表每行一项，左侧 3:4 封面，右侧两行标题及状态；极窄时缩小装饰封面。
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val coverWidth = minOf(64.dp, maxWidth * .30f)
-                Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    OtakuAnimeCover(title = title, stableKey = stableKey,
-                        format = OtakuCoverFormat.Portrait,
-                        coverType = if (isSeries) OtakuCoverType.Series else OtakuCoverType.Anime,
-                        modifier = Modifier.width(coverWidth), shape = RoundedCornerShape(10.dp))
-                    HomeCardInformation(title, sub, isSeries, Modifier.weight(1f), compact = true, highlights = highlights)
-                }
-            }
-        } else {
-            // 顶部封面：统一 16:9 比例，使用作品 ID 保持渐变配色稳定。
-            // 首字符由公共组件提取；不依赖网络图片，也不修改原始名称。
-            OtakuAnimeCover(
-                title = title,
-                stableKey = stableKey,
-                format = OtakuCoverFormat.Landscape,
-                coverType = if (isSeries) OtakuCoverType.Series else OtakuCoverType.Anime,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(
-                    topStart = 15.dp,
-                    topEnd = 15.dp,
-                    bottomStart = 0.dp,
-                    bottomEnd = 0.dp
-                )
-            )
-            HomeCardInformation(title, sub, isSeries, Modifier.fillMaxWidth(), highlights = highlights)
-        }
-    }
-}
-
-@Composable
-private fun HomeCardInformation(title: String, sub: String, isSeries: Boolean,
-                                modifier: Modifier = Modifier, compact: Boolean = false,
-                                highlights: List<SearchRange> = emptyList()) {
-    // 封面与信息区独立布局，长标题不会挤压封面。
-    Column(
-        modifier = modifier.padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 10.dp)
-    ) {
-        if (highlights.isNotEmpty()) HomeSearchHighlightedText(title, highlights)
-        else Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            minLines = 2,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        androidx.compose.foundation.layout.Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = sub,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (isSeries) {
-                androidx.compose.foundation.layout.Spacer(Modifier.width(4.dp))
-                Icon(painter = painterResource(id = R.drawable.ic_series), contentDescription = "系列",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(12.dp))
-            }
-        }
-    }
-}
-
 
 /** ---------- Tab -> AnimeStatus ---------- */
 private fun AnimeStatusTab.toAnimeStatus(): AnimeStatus {
@@ -722,5 +624,5 @@ private fun String.toZhStatus(): String = when (this) {
     "watching" -> "在看"
     "completed" -> "看完"
     "dropped" -> "弃番"
-    else -> this
+    else -> ifBlank { "未知状态" }
 }

@@ -40,7 +40,9 @@ private fun IntegratedSample(dark: Boolean = false, initialView: HomeView = Home
                     add(AnimeEntity(id = "preview-$i", title = title,
                         currentStatus = listOf("plan", "watching", "completed", "dropped")[i % 4],
                         seriesId = if (i % titles.size == 3 || i % titles.size == 6) "fate" else if (i % 7 == 0) "sample" else null,
-                        createdAt = i.toLong()))
+                        createdAt = i.toLong(),
+                        episode = if (i % 3 == 0) i + 1 else if (i % 3 == 1) 0 else null,
+                        tags = if (i % 4 == 0) emptyList() else listOf("奇幻", "日常", "超长标签示例".repeat(4), "冒险")))
                 }
             }
         }
@@ -55,7 +57,7 @@ private fun IntegratedSample(dark: Boolean = false, initialView: HomeView = Home
         val observe = remember(anime, seriesNames) {
             { snapshotFlow {
                 anime.map { record -> HomeSearchRecord(record.id, record.title, record.currentStatus,
-                    record.seriesId, record.seriesId?.let { seriesNames[it] }, record.createdAt, record.createdAt) }
+                    record.seriesId, record.seriesId?.let { seriesNames[it] }, record.createdAt, record.createdAt, record.episode, record.tags) }
             } }
         }
         val index = remember { HomeSearchIndex(SearchDocumentBuilder(AndroidIcuPinyinProvider())) }
@@ -73,7 +75,7 @@ private fun IntegratedSample(dark: Boolean = false, initialView: HomeView = Home
             remember(fullSnapshot, request, seriesNames.toMap()) {
                 val rows = fullSnapshot.sortedByDescending { it.createdAt }.map { record ->
                     val data = HomeSearchRecord(record.id, record.title, record.currentStatus, record.seriesId,
-                        record.seriesId?.let { seriesNames[it] }, record.createdAt, record.createdAt)
+                        record.seriesId?.let { seriesNames[it] }, record.createdAt, record.createdAt, record.episode, record.tags)
                     HomeSearchItem.Anime(data, emptyList())
                 }
                 val groups = fullSnapshot.mapNotNull { it.seriesId?.takeIf { id -> id.isNotBlank() } }.distinct().size +

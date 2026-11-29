@@ -12,7 +12,7 @@ class HomeSearchPresentationTest {
     @Test fun readyCurrentIsUsable() {
         val p = HomeSearchPresentation.from(HomeSearchUiState.Ready(result(search)), search)
         assertTrue(p.ready); assertFalse(p.stale); assertFalse(p.showProgress)
-        assertEquals("搜索结果 5 部 · 分组 5 个", p.countsText)
+        assertEquals("搜索结果 5 部 · 系列 5 个", p.countsText)
     }
     @Test fun mismatchReadyIsStaleImmediately() {
         val old = result()
@@ -55,6 +55,6 @@ class HomeSearchPresentationTest {
     }
     @Test fun normalCountsPreserveExistingCopy() {
         val p = HomeSearchPresentation.from(HomeSearchUiState.Ready(result()), normal)
-        assertEquals("番剧 5 部 · 分组 5 个", p.countsText)
+        assertEquals("番剧 5 部 · 系列 5 个", p.countsText)
     }
 }

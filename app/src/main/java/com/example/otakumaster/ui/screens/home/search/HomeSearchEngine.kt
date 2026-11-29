@@ -3,6 +3,7 @@ package com.example.otakumaster.ui.screens.home.search
 import com.example.otakumaster.core.search.AnimeSearchMatch
 import com.example.otakumaster.core.search.SearchMatcher
 import com.example.otakumaster.core.search.SearchQuery
+import com.example.otakumaster.core.search.SearchRelevance
 import com.example.otakumaster.data.query.AnimeSortField
 import com.example.otakumaster.data.query.SortDirection
 import com.example.otakumaster.ui.screens.home.model.AnimeStatusTab
@@ -12,7 +13,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 
-/** D2：一次内存快照查询。只对当前分类匹配，保留用户排序与原有系列计数口径。 */
+/** D2：一次内存快照查询。只对当前分类匹配，保留用户排序与原有系列计数口径。
+ * R1：有效搜索时相关度优先，同级沿用用户排序。
+ */
 object HomeSearchEngine {
     private data class Hit(val item: HomeSearchItem.Anime, val titleKey: String)
     private class Group(val id: String, val name: String, var count: Int, var latestCreatedAt: Long)
@@ -34,6 +37,8 @@ object HomeSearchEngine {
             val hits = ArrayList<Hit>()
             val matchesByTitle = HashMap<String, AnimeSearchMatch?>()
             val groupIds = HashSet<String>()
+            // R1：按最终展示 key 记录最高相关度；未搜索不建立相关度映射内容。
+            val relevanceByKey = HashMap<String, Int>()
             var categoryCount = 0
             var standaloneCount = 0
             for (entry in snapshot.entries) {
@@ -41,15 +46,23 @@ object HomeSearchEngine {
                 val r = entry.record
                 if (status != null && r.currentStatus != status) continue
                 categoryCount++
-                val ranges = if (query.isEmpty) emptyList() else {
+                val match = if (query.isEmpty) null else {
                     // 同名作品只计算一次匹配（含未命中），结果仍按真实 ID 分别保留。
                     val match = if (matchesByTitle.containsKey(r.title)) matchesByTitle[r.title] else
                         SearchMatcher.match(entry.document, query, check).also { matchesByTitle[r.title] = it }
-                    match?.highlightRanges ?: continue
+                    match ?: continue
                 }
                 val id = r.seriesId?.takeIf { it.isNotBlank() }
                 if (id == null) standaloneCount++ else groupIds.add(id)
-                hits.add(Hit(HomeSearchItem.Anime(r, ranges), if (names) homeTitleSortKey(r.title) else ""))
+                val item = HomeSearchItem.Anime(r, match?.highlightRanges.orEmpty())
+                hits.add(Hit(item, if (names) homeTitleSortKey(r.title) else ""))
+                if (match != null) {
+                    val key = if (request.folded && id != null) "series_$id" else item.key
+                    val previous = relevanceByKey[key]
+                    if (previous == null || match.sortPriority < previous) {
+                        relevanceByKey[key] = match.sortPriority
+                    }
+                }
             }
             // SQL 的 NOCASE 在非折叠模式按 Unicode 标量的 UTF-8 字节序比较；
             // 原折叠名称排序使用 Kotlin 字符串顺序。统一增加 ID/key 升序作为同值时的稳定兜底。
@@ -99,8 +112,28 @@ object HomeSearchEngine {
                     keyed.map { check(); it.first }
                 } else combined
             }
+            // R1：先完成原有排序及聚合，再按相关度稳定分桶。
+            // 系列等级取最佳匹配成员；同级时间仍按所有匹配成员中的原排序首项。
+            val ordered = if (query.isEmpty) items else {
+                // R2：每个原相关度等级细分为开头/内部两桶，保持同级原排序稳定。
+                val levels = SearchRelevance.values().sortedBy { it.priority }
+                    .flatMap { listOf(it.priority * 2, it.priority * 2 + 1) }
+                val buckets = levels.associateWith { ArrayList<HomeSearchItem>() }
+                for (item in items) {
+                    check()
+                    buckets.getValue(relevanceByKey.getValue(item.key)).add(item)
+                }
+                val combined = ArrayList<HomeSearchItem>(items.size)
+                for (level in levels) {
+                    for (item in buckets.getValue(level)) {
+                        check()
+                        combined.add(item)
+                    }
+                }
+                combined
+            }
             check()
-            HomeSearchResult(request, items, snapshot.recordCount, categoryCount, hits.size,
+            HomeSearchResult(request, ordered, snapshot.recordCount, categoryCount, hits.size,
                 groupIds.size + standaloneCount)
         }
 

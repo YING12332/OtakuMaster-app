@@ -111,4 +111,18 @@ class HomeSearchIndexTest {
         assertEquals(1, calls)
         assertNull(SearchMatcher.match(s.entries[0].document, SearchQuery.compile("a")))
     }
+    @Test fun displayMetadataChangesReuseTitleDocument() = runBlocking {
+        val original = row("1")
+        val old = index.prepare(listOf(original))
+        val changed = original.copy(episode = 12, tags = listOf("奇幻", "悬疑"))
+        val current = index.prepare(listOf(changed), old)
+        assertFalse(old === current)
+        assertTrue(old.entries.single().document === current.entries.single().document)
+        assertEquals(original, old.entries.single().record)
+        assertEquals(changed, current.entries.single().record)
+        val result = HomeSearchEngine.search(current, HomeSearchRequest.fromRaw("xrcx"))
+        val item = result.items.single() as HomeSearchItem.Anime
+        assertEquals(changed, item.record)
+        assertEquals(listOf(SearchRange(0, 4)), item.highlightRanges)
+    }
 }

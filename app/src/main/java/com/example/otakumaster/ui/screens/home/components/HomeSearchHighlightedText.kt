@@ -30,7 +30,8 @@ internal fun homeHighlightedTitle(title: String, ranges: List<SearchRange>, colo
     }
 
 @Composable
-internal fun HomeSearchHighlightedText(title: String, ranges: List<SearchRange>) {
+internal fun HomeSearchHighlightedText(title: String, ranges: List<SearchRange>,
+                                       minLines: Int = 2, maxLines: Int = 2) {
     // 品牌前景色继承 OTK-08；在卡片上不足 4.5:1 时向正文色靠拢，不修改全局主题。
     val brand = OtakuTheme.primaryForeground
     val background = MaterialTheme.colorScheme.surfaceContainerLow
@@ -43,8 +44,9 @@ internal fun HomeSearchHighlightedText(title: String, ranges: List<SearchRange>)
         (0..20).asSequence().map { lerp(brand, foreground, it / 20f) }
             .firstOrNull { contrast(it, background) >= 4.5f } ?: foreground
     }
+    // OTK-10：默认保持网格两行；列表由调用方传入 1..3 行，原文高亮不变。
     val text = remember(title, ranges, color) { homeHighlightedTitle(title, ranges, color) }
     Text(text = text, style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.onSurface, minLines = 2, maxLines = 2,
+        color = MaterialTheme.colorScheme.onSurface, minLines = minLines, maxLines = maxLines,
         overflow = TextOverflow.Ellipsis)
 }

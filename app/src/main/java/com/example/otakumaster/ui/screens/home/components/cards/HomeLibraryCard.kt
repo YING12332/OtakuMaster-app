@@ -1,0 +1,124 @@
+package com.example.otakumaster.ui.screens.home.components
+
+import android.annotation.SuppressLint
+import android.content.Context
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.otakumaster.core.search.SearchRange
+import com.example.otakumaster.ui.components.cover.OtakuAnimeCover
+import com.example.otakumaster.ui.components.cover.OtakuCoverFormat
+import com.example.otakumaster.ui.components.cover.OtakuCoverType
+import com.example.otakumaster.ui.screens.home.model.HomeLibraryDisplayMode
+import com.example.otakumaster.utils.CopyToClipboard.copyTextToClipboard
+
+/**
+ * 同一网格内统一两行标题与一行状态空间，不按原始标题长度增高。
+ * 通过 minLines 预留实际字体行高，避免固定海报比例裁切大字体。
+ * 长按仍复制完整标题；省略仅影响显示。
+ */
+@SuppressLint("UnusedBoxWithConstraintsScope")
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun HomeTextCard(
+    title: String,
+    stableKey: String,
+    sub: String,
+    isSeries: Boolean,
+    onClick: () -> Unit,
+    context: Context,
+    displayMode: HomeLibraryDisplayMode = HomeLibraryDisplayMode.Grid,
+    highlights: List<SearchRange> = emptyList(),
+    enabled: Boolean = true,
+    episode: Int? = null,
+    tags: List<String> = emptyList()
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    ElevatedCard(
+        shape = RoundedCornerShape(15.dp),
+        modifier = Modifier.fillMaxWidth()
+            .testTag("home_item_${if (isSeries) "series" else "anime"}_$stableKey")
+            // 原方案：.clickable { onClick() }；保留 combinedClickable 以支持长按复制。
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                onLongClick = { if (title.isNotBlank()) copyTextToClipboard(context, title) },
+                onClick = onClick
+            )
+    ) {
+        if (displayMode == HomeLibraryDisplayMode.List) {
+            // G-R1：垂直列表每行一项，左侧 3:4 封面，右侧两行标题及状态；极窄时缩小装饰封面。
+            // OTK-10：右侧标题改为最多三行，状态/集数同行，标签独立单行。
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val coverWidth = minOf(48.dp, maxWidth * .30f)
+                Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    OtakuAnimeCover(title = title, stableKey = stableKey,
+                        format = OtakuCoverFormat.Portrait,
+                        coverType = if (isSeries) OtakuCoverType.Series else OtakuCoverType.Anime,
+                        modifier = Modifier.width(coverWidth), shape = RoundedCornerShape(10.dp))
+                    HomeCardInformation(title, sub, isSeries, Modifier.weight(1f), compact = true, highlights = highlights, episode = episode, tags = tags)
+                }
+            }
+        } else {
+            // 顶部封面：统一 16:9 比例，使用作品 ID 保持渐变配色稳定。
+            // 首字符由公共组件提取；不依赖网络图片，也不修改原始名称。
+            OtakuAnimeCover(
+                title = title,
+                stableKey = stableKey,
+                format = OtakuCoverFormat.Landscape,
+                coverType = if (isSeries) OtakuCoverType.Series else OtakuCoverType.Anime,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(
+                    topStart = 15.dp,
+                    topEnd = 15.dp,
+                    bottomStart = 0.dp,
+                    bottomEnd = 0.dp
+                )
+            )
+            HomeCardInformation(title, sub, isSeries, Modifier.fillMaxWidth(), highlights = highlights, episode = episode, tags = tags)
+        }
+    }
+}
+
+@Composable
+private fun HomeCardInformation(title: String, sub: String, isSeries: Boolean,
+                                modifier: Modifier = Modifier, compact: Boolean = false,
+                                highlights: List<SearchRange> = emptyList(), episode: Int? = null,
+                                tags: List<String> = emptyList()) {
+    // 封面与信息区独立布局，长标题不会挤压封面。
+    Column(modifier = modifier.padding(
+        horizontal = if (compact) 10.dp else 12.dp,
+        vertical = if (compact) 4.dp else 12.dp
+    )) {
+        val minTitleLines = if (compact) 1 else 2
+        val maxTitleLines = if (compact) 3 else 2
+        if (highlights.isNotEmpty()) HomeSearchHighlightedText(title, highlights, minTitleLines, maxTitleLines)
+        else Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            minLines = minTitleLines,
+            maxLines = maxTitleLines,
+            overflow = TextOverflow.Ellipsis
+        )
+        // R2：网格 10→6dp，抵消状态胶囊增加的上下各 2dp；
+        // 列表 4→2dp，系列列表没有胶囊，保留原有 4dp。
+        // 独立标签行的间距由 HomeCardMetadata 保持为 4dp。
+        Spacer(Modifier.height(if (compact) { if (isSeries) 4.dp else 2.dp } else 6.dp))
+        HomeCardMetadata(sub, isSeries, compact, episode, tags)
+    }
+}

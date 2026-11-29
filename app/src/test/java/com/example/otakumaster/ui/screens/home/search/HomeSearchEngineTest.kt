@@ -17,6 +17,10 @@ class HomeSearchEngineTest {
             '日'.code -> listOf("ri")
             '重'.code -> listOf("zhong")
             '现'.code -> listOf("xian")
+            '飞'.code -> listOf("fei")
+            '安'.code -> listOf("an")
+            '宁'.code -> listOf("ning")
+            '饭'.code -> listOf("fan")
             else -> emptyList()
         }
     }))
@@ -113,9 +117,9 @@ class HomeSearchEngineTest {
         assertEquals(listOf("anime_2", "anime_3", "series_s"), result(rows, folded = true, sort = HomeLibrarySort.NameAscending).items.map { it.key })
         assertEquals(listOf("series_s", "anime_3", "anime_2"), result(rows, folded = true, sort = HomeLibrarySort.NameDescending).items.map { it.key })
     }
-    @Test fun noRelevanceReorderingAndStableTie() = runBlocking {
+    @Test fun relevanceReorderingAndStableTie() = runBlocking {
         val rows = listOf(row("z", "fs", updated = 1), row("b", "Fate/stay night", updated = 9), row("a", "Foo/stuff", updated = 9))
-        assertEquals(listOf("anime_a", "anime_b", "anime_z"), result(rows, "fs").items.map { it.key })
+        assertEquals(listOf("anime_z", "anime_a", "anime_b"), result(rows, "fs").items.map { it.key })
     }
     @Test fun nonFoldedNameUsesUnicodeScalarOrder() = runBlocking {
         val rows = listOf(row("1", "😀"), row("2", "\uE000"))
@@ -125,5 +129,64 @@ class HomeSearchEngineTest {
         val r = result(listOf(row("1", "Fate")), " \u3000 ")
         assertEquals(1, r.animeCount)
         assertTrue(r.items.single().highlightRanges.isEmpty())
+    }
+    @Test fun singleLetterLiteralRankingBeforeUserSort() = runBlocking {
+        val rows = listOf(row("1", "Angels of death", updated = 99), row("2", "Fate", updated = 1),
+            row("3", "fx战士", updated = 5), row("4", "F", updated = 0), row("5", "飞安宁", updated = 100))
+        assertEquals(listOf("anime_4", "anime_3", "anime_2", "anime_1"), result(rows, "f").items.map { it.key })
+        assertEquals(listOf("anime_4", "anime_2", "anime_3", "anime_1"), result(rows, "Ｆ", sort = HomeLibrarySort.Oldest).items.map { it.key })
+        assertEquals(listOf("anime_4", "anime_2", "anime_3", "anime_1"), result(rows, "f", sort = HomeLibrarySort.NameAscending).items.map { it.key })
+        assertEquals(listOf("anime_4", "anime_3", "anime_2", "anime_1"), result(rows, "f", sort = HomeLibrarySort.NameDescending).items.map { it.key })
+        assertEquals(listOf("anime_5", "anime_1", "anime_3", "anime_2", "anime_4"), result(rows).items.map { it.key })
+    }
+    @Test fun literalThenFullPinyinThenInitials() = runBlocking {
+        val rows = listOf(row("1", "飞安宁", updated = 100), row("2", "Fate Angel Night", updated = 99),
+            row("3", "饭", updated = 98), row("4", "The fan", updated = 97), row("5", "Fan club", updated = 1), row("6", "FAN", updated = 0))
+        assertEquals(listOf("anime_6", "anime_5", "anime_4", "anime_3", "anime_2", "anime_1"), result(rows, "fan").items.map { it.key })
+    }
+    @Test fun foldedGroupUsesBestMatchingMemberAndAllMatchingMemberTime() = runBlocking {
+        val rows = listOf(row("1", "F", series = "s", name = "Zulu", updated = 1),
+            row("2", "The F", series = "s", name = "Zulu", updated = 100),
+            row("3", "F", series = "t", name = "Alpha", updated = 50), row("4", "Fate", updated = 200),
+            row("5", "Other", series = "t", name = "Alpha", updated = 999))
+        assertEquals(listOf("series_s", "series_t", "anime_4"), result(rows, "f", folded = true).items.map { it.key })
+        assertEquals(listOf("series_s", "series_t", "anime_4"), result(rows, "f", folded = true, sort = HomeLibrarySort.Oldest).items.map { it.key })
+        val r = result(rows, "f", folded = true, sort = HomeLibrarySort.NameAscending)
+        assertEquals(listOf("series_t", "series_s", "anime_4"), r.items.map { it.key })
+        assertEquals(listOf("series_s", "series_t", "anime_4"), result(rows, "f", folded = true, sort = HomeLibrarySort.NameDescending).items.map { it.key })
+        assertEquals(4, r.animeCount); assertEquals(3, r.groupCount)
+        assertEquals(2, (r.items[1] as HomeSearchItem.Series).count)
+        assertTrue(r.items[1].highlightRanges.isEmpty())
+    }
+    @Test fun excludedCategoryMemberCannotPromoteSeries() = runBlocking {
+        val rows = listOf(row("1", "F", "watching", "s", "S", updated = 999),
+            row("2", "The F", "plan", "s", "S", updated = 100), row("3", "Fate", "plan", updated = 1))
+        assertEquals(listOf("anime_3", "series_s"), result(rows, "f", AnimeStatusTab.PLAN, true).items.map { it.key })
+    }
+    @Test fun pinyinPrefixBeforeInternalForEveryUserSort() = runBlocking {
+        val rows = listOf(row("a", "灼眼的夏娜", updated = 100), row("b", "夏日重现", updated = 1),
+            row("c", "夏日", updated = 2), row("d", "The xia", updated = 0))
+        for (sort in listOf(HomeLibrarySort.Recent, HomeLibrarySort.Oldest,
+                HomeLibrarySort.NameAscending, HomeLibrarySort.NameDescending)) {
+            val keys = result(rows, "xia", sort = sort).items.map { it.key }
+            assertEquals("anime_d", keys.first())
+            assertEquals(setOf("anime_b", "anime_c"), keys.subList(1, 3).toSet())
+            assertEquals("anime_a", keys.last())
+        }
+        assertEquals(listOf("anime_d", "anime_c", "anime_b", "anime_a"), result(rows, "xia").items.map { it.key })
+        assertEquals(listOf("anime_d", "anime_b", "anime_c", "anime_a"),
+            result(rows, "xia", sort = HomeLibrarySort.Oldest).items.map { it.key })
+        assertEquals(listOf("anime_a", "anime_c", "anime_b", "anime_d"), result(rows).items.map { it.key })
+    }
+    @Test fun foldedSeriesInheritsBestEligiblePrefixWithoutChangingMemberCount() = runBlocking {
+        val rows = listOf(row("1", "夏日重现", "watching", "s", "Z", updated = 1),
+            row("2", "灼眼的夏娜", "plan", "s", "Z", updated = 100),
+            row("3", "夏日", "plan", updated = 2), row("4", "Other", "plan", "s", "Z", updated = 999))
+        val all = result(rows, "xia", folded = true)
+        assertEquals(listOf("series_s", "anime_3"), all.items.map { it.key })
+        assertEquals(2, (all.items.first() as HomeSearchItem.Series).count)
+        val plan = result(rows, "xia", AnimeStatusTab.PLAN, true)
+        assertEquals(listOf("anime_3", "series_s"), plan.items.map { it.key })
+        assertEquals(1, (plan.items.last() as HomeSearchItem.Series).count)
     }
 }

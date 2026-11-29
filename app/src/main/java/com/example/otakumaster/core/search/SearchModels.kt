@@ -9,11 +9,23 @@ enum class SearchMatchType {
     Exact, Normalized, Compact, Pinyin, WordInitials, PinyinInitials, Mixed
 }
 
+/** R1：数字越小越相关；不依赖枚举 ordinal，避免新增类型时意外改变排序。 */
+enum class SearchRelevance(val priority: Int) {
+    Exact(0), Prefix(1), Substring(2), Compact(3), Pinyin(4),
+    WordInitials(5), PinyinInitials(6), Mixed(7)
+}
+
 /** null 表示不匹配；空查询返回空高亮的成功结果。 */
 data class AnimeSearchMatch(
     val matchTypes: Set<SearchMatchType>,
-    val highlightRanges: List<SearchRange>
-)
+    val highlightRanges: List<SearchRange>,
+    val relevance: SearchRelevance = SearchRelevance.Substring,
+    // R2：同种匹配方式中，标题开头的有效命中优先；不以高亮的字符数推断相关度。
+    val startsAtTitle: Boolean = false
+) {
+    /** 主匹配等级不变，次级区分标题开头和内部；数字越小越相关。 */
+    val sortPriority: Int get() = relevance.priority * 2 + if (startsAtTitle) 0 else 1
+}
 
 /** 每次有效输入只编译一次；key 不包含用户输入的无意义大小写/空白差异。 */
 class SearchQuery private constructor(

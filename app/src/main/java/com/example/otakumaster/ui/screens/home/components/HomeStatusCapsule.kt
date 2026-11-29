@@ -1,5 +1,6 @@
 package com.example.otakumaster.ui.screens.home.components
 
+import android.annotation.SuppressLint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -35,7 +36,9 @@ import com.example.otakumaster.ui.screens.home.interaction.homeStatusCapsuleGest
 import com.example.otakumaster.ui.screens.home.layout.calculateHomeStatusCapsuleMetrics
 import com.example.otakumaster.ui.screens.home.layout.homeStatusRevealOffset
 import com.example.otakumaster.ui.screens.home.model.AnimeStatusTab
-import com.example.otakumaster.ui.theme.OtakuTheme
+import com.example.otakumaster.ui.theme.LightPrimaryForeground
+import com.example.otakumaster.ui.theme.LightSecondaryForeground
+import com.example.otakumaster.ui.theme.LightTertiaryForeground
 import com.example.otakumaster.ui.theme.animeStatusColors
 import com.example.otakumaster.ui.theme.isOtakuInDarkTheme
 import kotlin.math.floor
@@ -47,6 +50,7 @@ import kotlin.math.roundToInt
  * 真实选中状态由调用方持有，拖动过程中不发送业务查询请求。
  * 不显示分类数量，不依赖 Repository，也不修改全局导航或主题。
  */
+@SuppressLint("UnusedBoxWithConstraintsScope")
 @Composable
 fun HomeStatusCapsule(
     selectedTab: AnimeStatusTab,
@@ -58,12 +62,10 @@ fun HomeStatusCapsule(
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         val tabs = AnimeStatusTab.entries
         val scheme = MaterialTheme.colorScheme
-        val dark = isOtakuInDarkTheme()
         val trackColor = scheme.surfaceContainerHigh
         // 主题的三组品牌前景色已经在 R2 互换；不能直接使用旧状态 accent。
-        val accents = listOf(OtakuTheme.primaryForeground, OtakuTheme.secondaryForeground,
-            OtakuTheme.primaryForeground, OtakuTheme.tertiaryForeground,
-            animeStatusColors(AnimeStatus.DROPPED).accent)
+        // 上述是旧 R2 配色约束；OTK-10-R3 改为固定品牌背景与深色文字，弃番保持旧算法。
+        val palettes = tabs.map { homeStatusCapsulePalette(it) }
         val labelStyle = MaterialTheme.typography.labelLarge
         val density = LocalDensity.current
         val labelHeight = with(density) { labelStyle.lineHeight.toDp() }
@@ -127,8 +129,13 @@ fun HomeStatusCapsule(
             val position = state.positionFraction.coerceIn(0f, 1f) * tabs.lastIndex
             val lower = floor(position).toInt().coerceIn(0, tabs.lastIndex)
             val upper = (lower + 1).coerceAtMost(tabs.lastIndex)
-            val accent = lerp(accents[lower], accents[upper], position - lower)
-            val sliderColor = lerp(trackColor, accent, if (dark) .68f else .53f)
+            // 插值最终背景（含 alpha），端点即对应分类的精确静止配色。
+            val fraction = position - lower
+            val sliderColor = when {
+                fraction == 0f -> palettes[lower].background
+                fraction == 1f -> palettes[upper].background
+                else -> lerp(palettes[lower].background, palettes[upper].background, fraction)
+            }
 
             Box(Modifier.fillMaxSize().homeStatusCapsuleGesture(scope, state, geometry, scroll,
                 viewport.toFloat(), sliderTop, sliderHeightPx, edgeZone, edgeVelocity, physics,
@@ -147,8 +154,12 @@ fun HomeStatusCapsule(
                     Box(Modifier.width(contentWidth).height(touchHeight)) {
                         tabs.forEachIndexed { index, tab ->
                             val active = tab == selectedTab
-                            val color: Color = lerp(scheme.onSurfaceVariant, scheme.onSurface,
-                                state.proximityTo(index))
+                            val color: Color = if (active && tab != AnimeStatusTab.DROPPED) {
+                                palettes[index].foreground
+                            } else {
+                                // 未选中与弃番仍沿用原来的文字过渡。
+                                lerp(scheme.onSurfaceVariant, scheme.onSurface, state.proximityTo(index))
+                            }
                             Box(Modifier.absoluteOffset {
                                 IntOffset(metrics.itemLeftPx(index).roundToInt(), 0)
                             }.size(itemWidth, touchHeight).selectable(selected = active,
@@ -169,5 +180,51 @@ fun HomeStatusCapsule(
                 }
             }
         }
+    }
+}
+
+/** OTK-10-R1：顶部选中滑块与番剧状态标签使用同一套状态色来源。 */
+// R3：共享的是完整背景/文字颜色对；三种品牌状态不随深浅主题切换。
+// R4：共享基础 RGB 与文字色，顶部品牌背景不透明，卡片单独设置背景 alpha。
+internal data class HomeStatusCapsulePalette(val background: Color, val foreground: Color)
+
+@Composable
+internal fun homeStatusCapsulePalette(tab: AnimeStatusTab): HomeStatusCapsulePalette {
+    val scheme = MaterialTheme.colorScheme
+    return when (tab) {
+        AnimeStatusTab.ALL -> HomeStatusCapsulePalette(scheme.primary.copy(alpha = 1f), Color.White)
+        AnimeStatusTab.PLAN -> HomeStatusCapsulePalette(
+            Color(0xFFF5A9C4).copy(alpha = 1f), LightSecondaryForeground.copy(alpha = 1f))
+        AnimeStatusTab.WATCHING -> HomeStatusCapsulePalette(
+            Color(0xFF39C5BB).copy(alpha = 1f), LightPrimaryForeground.copy(alpha = 1f))
+        AnimeStatusTab.COMPLETED -> HomeStatusCapsulePalette(
+            Color(0xFFF6BB83).copy(alpha = 1f), LightTertiaryForeground.copy(alpha = 1f))
+        AnimeStatusTab.DROPPED -> HomeStatusCapsulePalette(
+            homeStatusCapsuleFill(scheme.surfaceContainerHigh,
+                animeStatusColors(AnimeStatus.DROPPED).accent, isOtakuInDarkTheme()),
+            scheme.onSurface)
+    }
+}
+
+/** 保留 OTK-08 的实际填充色算法，而不是直接把品牌 accent 当作胶囊背景。 */
+internal fun homeStatusCapsuleFill(trackColor: Color, accent: Color, dark: Boolean): Color =
+    lerp(trackColor, accent, if (dark) .68f else .53f)
+
+/** 卡片使用对应状态的静止选中色，不跟随当前选中分类或拖动动画。 */
+// R3：想看/在看/看完直接共享顶部配色；弃番及未知状态保留 R2 卡片外观。
+// R4：三种品牌状态的卡片背景固定 alpha=.30，不继承顶部滑块的透明度。
+@Composable
+internal fun homeCardStatusCapsulePalette(tab: AnimeStatusTab?): HomeStatusCapsulePalette {
+    val scheme = MaterialTheme.colorScheme
+    if (tab == null || tab == AnimeStatusTab.ALL) {
+        val tint = scheme.onSurfaceVariant.copy(alpha = 1f)
+        return HomeStatusCapsulePalette(tint.copy(alpha = .20f), tint)
+    }
+    val palette = homeStatusCapsulePalette(tab)
+    return if (tab == AnimeStatusTab.DROPPED) {
+        val tint = palette.background.copy(alpha = 1f)
+        HomeStatusCapsulePalette(tint.copy(alpha = .20f), tint)
+    } else {
+        palette.copy(background = palette.background.copy(alpha = .30f))
     }
 }
