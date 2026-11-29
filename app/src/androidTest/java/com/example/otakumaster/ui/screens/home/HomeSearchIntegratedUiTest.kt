@@ -76,7 +76,7 @@ class HomeSearchIntegratedUiTest {
         compose.runOnIdle { target.value = keyword; ui.value = HomeSearchUiState.Pending(keyword, all, HomeSearchStage.Matching, false) }
         assertEquals(before, current().normalAnchors[key])
         compose.runOnIdle { ui.value = HomeSearchUiState.Ready(found) }
-        compose.onNodeWithText("搜索结果 1 部 · 分组 1 个").assertIsDisplayed()
+        compose.onNodeWithText("搜索结果 1 部 · 系列 0 个").assertIsDisplayed()
         compose.onNodeWithTag(headerTag).assertIsNotDisplayed()
         compose.runOnIdle { target.value = ordinary; ui.value = HomeSearchUiState.Pending(ordinary, found, HomeSearchStage.Matching, false) }
         compose.waitForIdle()
@@ -92,7 +92,7 @@ class HomeSearchIntegratedUiTest {
         card.assertIsEnabled()
         compose.runOnIdle { target.value = keyword; ui.value = HomeSearchUiState.Pending(keyword, old, HomeSearchStage.Matching, true) }
         card.assertIsNotEnabled()
-        compose.onNodeWithText("上次结果 · 番剧 1 部 · 分组 1 个").assertIsDisplayed()
+        compose.onNodeWithText("上次结果 · 番剧 1 部 · 系列 0 个").assertIsDisplayed()
         compose.onNodeWithText("正在搜索…").assertIsDisplayed()
         compose.runOnIdle { ui.value = HomeSearchUiState.Failed(keyword, old, HomeSearchStage.Matching, IllegalStateException()) }
         card.assertIsNotEnabled()
@@ -151,13 +151,13 @@ class HomeSearchIntegratedUiTest {
         fun waitForText(text: String) = compose.waitUntil(10_000L) {
             compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
         }
-        waitForText("番剧 80 部 · 分组 80 个")
+        waitForText("番剧 80 部 · 系列 0 个")
         val input = compose.onNodeWithTag("home_search_input")
         input.performClick().performTextInput("xrcx")
-        waitForText("搜索结果 1 部 · 分组 1 个")
+        waitForText("搜索结果 1 部 · 系列 0 个")
         compose.onNodeWithTag("home_item_anime_0").assertExists()
         input.performImeAction()
         compose.onNodeWithContentDescription("清空").performClick()
-        waitForText("番剧 80 部 · 分组 80 个")
+        waitForText("番剧 80 部 · 系列 0 个")
     }
 }

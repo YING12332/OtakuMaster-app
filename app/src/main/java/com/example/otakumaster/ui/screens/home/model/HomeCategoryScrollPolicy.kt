@@ -72,7 +72,9 @@ fun resolveHomeBrowsePosition(
         HomeBrowseAnchorKind.Counts -> HomeBrowsePosition(HOME_BROWSE_COUNTS_INDEX, anchor.offsetPx.coerceAtLeast(0))
         HomeBrowseAnchorKind.Item -> {
             val byKey = rows.indexOfFirst { anchor.itemKey in it }
-            val rowIndex = if (byKey >= 0) byKey else {
+            val parentKey = if (byKey < 0) homeSeriesParentKey(anchor.itemKey) else null
+            val parentRow = if (parentKey != null) rows.indexOfFirst { parentKey in it } else -1
+            val rowIndex = if (byKey >= 0) byKey else if (parentRow >= 0) parentRow else {
                 var remaining = anchor.itemIndex.coerceAtLeast(0)
                 var found = rows.lastIndex
                 for (i in rows.indices) {

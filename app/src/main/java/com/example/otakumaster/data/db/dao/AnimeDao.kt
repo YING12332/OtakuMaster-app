@@ -27,7 +27,7 @@ private const val HOME_LIBRARY_STATISTICS_SQL = """
 // ID 固定排序用于稳定快照比较，不是最终 UI 排序。
 private const val HOME_SEARCH_RECORDS_SQL = """
     SELECT a.id AS id, a.title AS title, a.currentStatus AS currentStatus,
-           a.seriesId AS seriesId, s.name AS seriesName, a.createdAt AS createdAt,
+           s.id AS seriesId, s.name AS seriesName, a.createdAt AS createdAt,
            IFNULL(e.maxChangedAt, a.createdAt) AS effectiveUpdatedAt,
            a.episode AS episode, a.tags AS tags
     FROM anime a

@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,6 +24,7 @@ import com.example.otakumaster.ui.components.cover.OtakuCoverFormat
 import com.example.otakumaster.ui.components.cover.OtakuCoverType
 import com.example.otakumaster.ui.screens.home.model.HomeLibraryDisplayMode
 import com.example.otakumaster.utils.CopyToClipboard.copyTextToClipboard
+import com.example.otakumaster.ui.screens.home.search.HomeSearchItem
 
 /**
  * 同一网格内统一两行标题与一行状态空间，不按原始标题长度增高。
@@ -43,12 +45,16 @@ internal fun HomeTextCard(
     highlights: List<SearchRange> = emptyList(),
     enabled: Boolean = true,
     episode: Int? = null,
-    tags: List<String> = emptyList()
+    tags: List<String> = emptyList(),
+    seriesInfo: HomeSearchItem.Series? = null,
+    expanded: Boolean = false,
+    onSeriesDetail: (() -> Unit)? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     ElevatedCard(
         shape = RoundedCornerShape(15.dp),
         modifier = Modifier.fillMaxWidth()
+            .then(if (expanded) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(15.dp)) else Modifier)
             .testTag("home_item_${if (isSeries) "series" else "anime"}_$stableKey")
             // 原方案：.clickable { onClick() }；保留 combinedClickable 以支持长按复制。
             .combinedClickable(
@@ -62,6 +68,7 @@ internal fun HomeTextCard(
         if (displayMode == HomeLibraryDisplayMode.List) {
             // G-R1：垂直列表每行一项，左侧 3:4 封面，右侧两行标题及状态；极窄时缩小装饰封面。
             // OTK-10：右侧标题改为最多三行，状态/集数同行，标签独立单行。
+            // OTK-10 R5：缩小封面与卡片纵向内边距，提升列表信息密度。
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val coverWidth = minOf(48.dp, maxWidth * .30f)
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
@@ -70,26 +77,32 @@ internal fun HomeTextCard(
                         format = OtakuCoverFormat.Portrait,
                         coverType = if (isSeries) OtakuCoverType.Series else OtakuCoverType.Anime,
                         modifier = Modifier.width(coverWidth), shape = RoundedCornerShape(10.dp))
-                    HomeCardInformation(title, sub, isSeries, Modifier.weight(1f), compact = true, highlights = highlights, episode = episode, tags = tags)
+                    HomeCardInformation(title, sub, isSeries, Modifier.weight(1f), compact = true, highlights = highlights, episode = episode, tags = tags, seriesInfo = seriesInfo)
+                    if (onSeriesDetail != null) HomeSeriesCardActions(expanded, enabled, onSeriesDetail)
                 }
             }
         } else {
             // 顶部封面：统一 16:9 比例，使用作品 ID 保持渐变配色稳定。
             // 首字符由公共组件提取；不依赖网络图片，也不修改原始名称。
-            OtakuAnimeCover(
-                title = title,
-                stableKey = stableKey,
-                format = OtakuCoverFormat.Landscape,
-                coverType = if (isSeries) OtakuCoverType.Series else OtakuCoverType.Anime,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(
-                    topStart = 15.dp,
-                    topEnd = 15.dp,
-                    bottomStart = 0.dp,
-                    bottomEnd = 0.dp
+            Box(Modifier.fillMaxWidth()) {
+                OtakuAnimeCover(
+                    title = title,
+                    stableKey = stableKey,
+                    format = OtakuCoverFormat.Landscape,
+                    coverType = if (isSeries) OtakuCoverType.Series else OtakuCoverType.Anime,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(
+                        topStart = 15.dp,
+                        topEnd = 15.dp,
+                        bottomStart = 0.dp,
+                        bottomEnd = 0.dp
+                    )
                 )
-            )
-            HomeCardInformation(title, sub, isSeries, Modifier.fillMaxWidth(), highlights = highlights, episode = episode, tags = tags)
+                if (onSeriesDetail != null) Box(Modifier.matchParentSize()) {
+                    Box(Modifier.align(Alignment.TopEnd)) { HomeSeriesCardActions(expanded, enabled, onSeriesDetail) }
+                }
+            }
+            HomeCardInformation(title, sub, isSeries, Modifier.fillMaxWidth(), highlights = highlights, episode = episode, tags = tags, seriesInfo = seriesInfo)
         }
     }
 }
@@ -98,12 +111,10 @@ internal fun HomeTextCard(
 private fun HomeCardInformation(title: String, sub: String, isSeries: Boolean,
                                 modifier: Modifier = Modifier, compact: Boolean = false,
                                 highlights: List<SearchRange> = emptyList(), episode: Int? = null,
-                                tags: List<String> = emptyList()) {
+                                tags: List<String> = emptyList(), seriesInfo: HomeSearchItem.Series? = null) {
     // 封面与信息区独立布局，长标题不会挤压封面。
-    Column(modifier = modifier.padding(
-        horizontal = if (compact) 10.dp else 12.dp,
-        vertical = if (compact) 4.dp else 12.dp
-    )) {
+    // OTK-10 R5：列表模式缩小信息区域内边距，网格模式保持原有尺寸。
+    Column(modifier = modifier.padding(horizontal = if (compact) 10.dp else 12.dp, vertical = if (compact) 4.dp else 12.dp)) {
         val minTitleLines = if (compact) 1 else 2
         val maxTitleLines = if (compact) 3 else 2
         if (highlights.isNotEmpty()) HomeSearchHighlightedText(title, highlights, minTitleLines, maxTitleLines)
@@ -119,6 +130,7 @@ private fun HomeCardInformation(title: String, sub: String, isSeries: Boolean,
         // 列表 4→2dp，系列列表没有胶囊，保留原有 4dp。
         // 独立标签行的间距由 HomeCardMetadata 保持为 4dp。
         Spacer(Modifier.height(if (compact) { if (isSeries) 4.dp else 2.dp } else 6.dp))
-        HomeCardMetadata(sub, isSeries, compact, episode, tags)
+        if (seriesInfo != null) HomeSeriesCardSummary(seriesInfo, compact)
+        else HomeCardMetadata(sub, isSeries, compact, episode, tags)
     }
 }

@@ -39,6 +39,7 @@ object HomeSearchEngine {
             val groupIds = HashSet<String>()
             // R1：按最终展示 key 记录最高相关度；未搜索不建立相关度映射内容。
             val relevanceByKey = HashMap<String, Int>()
+            val memberRelevance = HashMap<String, Int>()
             var categoryCount = 0
             var standaloneCount = 0
             for (entry in snapshot.entries) {
@@ -52,11 +53,12 @@ object HomeSearchEngine {
                         SearchMatcher.match(entry.document, query, check).also { matchesByTitle[r.title] = it }
                     match ?: continue
                 }
-                val id = r.seriesId?.takeIf { it.isNotBlank() }
+                val id = r.activeSeriesId
                 if (id == null) standaloneCount++ else groupIds.add(id)
                 val item = HomeSearchItem.Anime(r, match?.highlightRanges.orEmpty())
                 hits.add(Hit(item, if (names) homeTitleSortKey(r.title) else ""))
                 if (match != null) {
+                    if (request.folded && id != null) memberRelevance[r.id] = match.sortPriority
                     val key = if (request.folded && id != null) "series_$id" else item.key
                     val previous = relevanceByKey[key]
                     if (previous == null || match.sortPriority < previous) {
@@ -79,10 +81,12 @@ object HomeSearchEngine {
                 hits.map { check(); it.item }
             } else {
                 val groups = LinkedHashMap<String, Group>()
+                val matchedMembers = HashMap<String, HomeSearchItem.Anime>()
                 for (hit in hits) {
                     check()
                     val r = hit.item.record
-                    val id = r.seriesId?.takeIf { it.isNotBlank() } ?: continue
+                    val id = r.activeSeriesId ?: continue
+                    matchedMembers[r.id] = hit.item
                     val group = groups[id]
                     if (group == null) groups[id] = Group(id, r.seriesName ?: "未命名系列", 1, r.createdAt)
                     else {
@@ -94,11 +98,37 @@ object HomeSearchEngine {
                 val combined = ArrayList<HomeSearchItem>(groupIds.size + standaloneCount)
                 for (hit in hits) {
                     check()
-                    val id = hit.item.record.seriesId?.takeIf { it.isNotBlank() }
+                    val id = hit.item.record.activeSeriesId
                     if (id == null) combined.add(hit.item)
                     else if (seen.add(id)) {
                         val g = groups.getValue(id)
-                        combined.add(HomeSearchItem.Series(g.id, g.name, g.count, g.latestCreatedAt))
+                        // 完整成员来自同一快照；不再次匹配标题，也不额外查 Room。
+                        val full = snapshot.seriesById[id]
+                        val members = full?.records.orEmpty().map { record ->
+                            check()
+                            val matched = matchedMembers[record.id]
+                            HomeSeriesMember(matched ?: HomeSearchItem.Anime(record, emptyList()), matched != null)
+                        }.toMutableList()
+                        // 命中成员沿用相关度 + 用户排序；非当前匹配成员排在后面。
+                        val memberNames = if (names) members.associate { it.anime.record.id to homeTitleSortKey(it.anime.displayTitle) } else emptyMap()
+                        members.sortWith { a, b ->
+                            if (comparisons++ % 256 == 0) check()
+                            val ar = a.anime.record; val br = b.anime.record
+                            val matchOrder = b.matchesRequest.compareTo(a.matchesRequest)
+                            val rank = (memberRelevance[ar.id] ?: Int.MAX_VALUE)
+                                .compareTo(memberRelevance[br.id] ?: Int.MAX_VALUE)
+                            val order = if (names) compareScalarStrings(memberNames.getValue(ar.id), memberNames.getValue(br.id))
+                                else ar.effectiveUpdatedAt.compareTo(br.effectiveUpdatedAt)
+                            when {
+                                matchOrder != 0 -> matchOrder
+                                rank != 0 -> rank
+                                order == 0 -> ar.id.compareTo(br.id)
+                                asc -> order
+                                else -> -order.sign()
+                            }
+                        }
+                        combined.add(HomeSearchItem.Series(g.id, g.name, g.count, g.latestCreatedAt,
+                            members, full?.distribution ?: HomeSeriesDistribution()))
                     }
                 }
                 // 时间排序：系列在第一个匹配成员的位置；名称排序：按实际显示的系列名。
@@ -134,7 +164,7 @@ object HomeSearchEngine {
             }
             check()
             HomeSearchResult(request, ordered, snapshot.recordCount, categoryCount, hits.size,
-                groupIds.size + standaloneCount)
+                groupIds.size + standaloneCount, groupIds.size, snapshot.seriesById.keys.toSet())
         }
 
     private fun Int.sign(): Int = compareTo(0)

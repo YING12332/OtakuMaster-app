@@ -25,7 +25,7 @@ class HomeSearchEngineTest {
         }
     }))
     private fun row(id: String, title: String, status: String = "plan", series: String? = null,
-                    name: String? = null, created: Long = 1, updated: Long = created) =
+                    name: String? = series, created: Long = 1, updated: Long = created) =
         HomeSearchRecord(id, title, status, series, name, created, updated)
     private suspend fun result(rows: List<HomeSearchRecord>, raw: String = "",
                                tab: AnimeStatusTab = AnimeStatusTab.ALL, folded: Boolean = false,
@@ -87,12 +87,11 @@ class HomeSearchEngineTest {
         assertEquals("系列", group.seriesName)
         assertTrue(group.highlightRanges.isEmpty())
     }
-    @Test fun missingSeriesAndBlankSeriesFollowLegacyRules() = runBlocking {
-        val r = result(listOf(row("1", "A", series = "missing"), row("2", "B", series = " ")), folded = true)
-        val group = r.items.first { it is HomeSearchItem.Series } as HomeSearchItem.Series
-        assertEquals("未命名系列", group.seriesName)
+    @Test fun missingSeriesAndBlankSeriesAreStandalone() = runBlocking {
+        val r = result(listOf(row("1", "A", series = "missing", name = null), row("2", "B", series = " ")), folded = true)
+        assertEquals(listOf("anime_1", "anime_2"), r.items.map { it.key })
         assertEquals(2, r.groupCount)
-        assertTrue(r.items.any { it.key == "anime_2" })
+        assertEquals(0, r.seriesCount)
     }
     @Test fun seriesNameDoesNotExpandSearchScope() = runBlocking {
         val r = result(listOf(row("1", "Other", series = "s", name = "Fate")), "fate", folded = true)
@@ -188,5 +187,48 @@ class HomeSearchEngineTest {
         val plan = result(rows, "xia", AnimeStatusTab.PLAN, true)
         assertEquals(listOf("anime_3", "series_s"), plan.items.map { it.key })
         assertEquals(1, (plan.items.last() as HomeSearchItem.Series).count)
+    }
+    @Test fun completeMembersAreNotLimitedByCategoryOrKeyword() = runBlocking {
+        val rows = listOf(row("1", "Fate", series = "s", updated = 1),
+            row("2", "Fate Zero", series = "s", updated = 100),
+            row("3", "Other", status = "watching", series = "s", updated = 999),
+            row("4", "Different", status = "unknown", series = "s"),
+            row("5", "Other series", series = "t"))
+        val r = result(rows, "fate", AnimeStatusTab.PLAN, true)
+        val g = r.items.single() as HomeSearchItem.Series
+        assertEquals(2, r.animeCount); assertEquals(1, r.seriesCount)
+        assertEquals(2, g.count); assertEquals(4, g.totalCount)
+        assertEquals("2/4 部", g.countLabel)
+        assertEquals(HomeSeriesDistribution(2, 1, 0, 0, 1), g.distribution)
+        assertEquals(listOf("1", "2", "3", "4"), g.members.map { it.anime.record.id })
+        assertEquals(listOf(true, true, false, false), g.members.map { it.matchesRequest })
+        assertTrue(g.members[0].anime.highlightRanges.isNotEmpty())
+        assertTrue(g.members[2].anime.highlightRanges.isEmpty())
+        assertEquals(setOf("s", "t"), r.validSeriesIds)
+    }
+    @Test fun completeSeriesDistributionAndMemberSortUseCurrentSnapshot() = runBlocking {
+        val rows = listOf(row("a", "Z", "plan", "s", updated = 10),
+            row("b", "A", "completed", "s", updated = 5), row("c", "M", "dropped", "s", updated = 1))
+        val snapshot = index.prepare(rows)
+        for ((sort, order) in listOf(HomeLibrarySort.Recent to listOf("a", "b", "c"),
+            HomeLibrarySort.Oldest to listOf("c", "b", "a"), HomeLibrarySort.NameAscending to listOf("b", "c", "a"),
+            HomeLibrarySort.NameDescending to listOf("a", "c", "b"))) {
+            val g = HomeSearchEngine.search(snapshot, HomeSearchRequest.fromRaw(folded = true, sort = sort)).items.single() as HomeSearchItem.Series
+            assertEquals(order, g.members.map { it.anime.record.id })
+            assertEquals(HomeSeriesDistribution(1, 0, 1, 1), g.distribution)
+            assertEquals("共 3 部", g.countLabel)
+        }
+        val changed = index.prepare(rows.take(2).map { it.copy(currentStatus = "watching") }, snapshot)
+        val g = HomeSearchEngine.search(changed, HomeSearchRequest.fromRaw(folded = true)).items.single() as HomeSearchItem.Series
+        assertEquals(2, g.totalCount); assertEquals(HomeSeriesDistribution(watching = 2), g.distribution)
+        assertEquals(3, snapshot.seriesById.getValue("s").distribution.total)
+        assertTrue(snapshot.entries[0].document === changed.entries[0].document)
+    }
+    @Test fun singleMemberAndUnmatchedSeriesAreCountedCorrectly() = runBlocking {
+        val r = result(listOf(row("1", "Fate", series = "s"), row("2", "Other", series = "t"), row("3", "Fate")), "fate", folded = true)
+        assertEquals(2, r.animeCount); assertEquals(2, r.groupCount); assertEquals(1, r.seriesCount)
+        val g = r.items.filterIsInstance<HomeSearchItem.Series>().single()
+        assertEquals(1, g.totalCount); assertEquals(1, g.members.size)
+        assertEquals(setOf("s", "t"), r.validSeriesIds)
     }
 }

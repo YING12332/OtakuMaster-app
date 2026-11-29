@@ -35,7 +35,11 @@ sealed interface HomeSearchItem {
     }
 
     data class Series(val seriesId: String, val seriesName: String, val count: Int,
-                      val latestCreatedAt: Long) : HomeSearchItem {
+                      val latestCreatedAt: Long,
+                      val members: List<HomeSeriesMember> = emptyList(),
+                      val distribution: HomeSeriesDistribution = HomeSeriesDistribution()) : HomeSearchItem {
+        val totalCount: Int get() = if (members.isEmpty()) count else members.size
+        val countLabel: String get() = if (count == totalCount) "共 $totalCount 部" else "$count/$totalCount 部"
         override val key: String get() = "series_$seriesId"
         override val displayTitle: String get() = seriesName
         // 本任务只匹配成员标题，不把成员的字符坐标应用到系列名称。
@@ -52,7 +56,15 @@ class HomeSearchResult internal constructor(
     val libraryCount: Int,
     val categoryCount: Int,
     val animeCount: Int,
-    val groupCount: Int
+    val groupCount: Int,
+    // OTK-11：保留原分组计数供兼容调用；首页系列统计仅计有效系列。
+    val seriesCount: Int = items.mapNotNull {
+        when (it) {
+            is HomeSearchItem.Series -> it.seriesId
+            is HomeSearchItem.Anime -> it.record.activeSeriesId
+        }
+    }.distinct().size,
+    val validSeriesIds: Set<String>? = null
 ) {
     val emptyReason: HomeSearchEmptyReason? get() = when {
         libraryCount == 0 -> HomeSearchEmptyReason.LibraryEmpty

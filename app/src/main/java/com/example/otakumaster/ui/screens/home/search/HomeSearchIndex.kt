@@ -21,7 +21,9 @@ data class HomeIndexedSearchRecord(
  */
 class HomeSearchSnapshot internal constructor(
     val entries: List<HomeIndexedSearchRecord>,
-    internal val documentsByTitle: Map<String, AnimeSearchDocument>
+    internal val documentsByTitle: Map<String, AnimeSearchDocument>,
+    // OTK-11：快照内统计一次，后续关键词查询不重复扫描全库以计算状态分布。
+    internal val seriesById: Map<String, HomeIndexedSeries> = emptyMap()
 ) {
     val recordCount: Int get() = entries.size
     val distinctTitleCount: Int get() = documentsByTitle.size
@@ -57,6 +59,7 @@ class HomeSearchIndex(private val builder: SearchDocumentBuilder) {
         val entries = ArrayList<HomeIndexedSearchRecord>(records.size)
         val documents = HashMap<String, AnimeSearchDocument>()
         val ids = HashSet<String>()
+        val seriesRecords = LinkedHashMap<String, MutableList<HomeSearchRecord>>()
         for (record in records) {
             checkCancelled()
             require(ids.add(record.id)) { "Duplicate search record ID: ${record.id}" }
@@ -65,8 +68,15 @@ class HomeSearchIndex(private val builder: SearchDocumentBuilder) {
                     ?: builder.build(record.title, checkCancelled)
             }
             entries.add(HomeIndexedSearchRecord(record, document))
+            record.activeSeriesId?.let {
+                seriesRecords.getOrPut(it) { ArrayList() }.add(record)
+            }
+        }
+        val series = seriesRecords.mapValues { (_, members) ->
+            checkCancelled()
+            HomeIndexedSeries(members, HomeSeriesDistribution.from(members, checkCancelled))
         }
         checkCancelled()
-        HomeSearchSnapshot(entries, documents)
+        HomeSearchSnapshot(entries, documents, series)
     }
 }

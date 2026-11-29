@@ -45,7 +45,7 @@ class HomeSearchRoomTest {
             events.insert(AnimeStatusEventEntity("e4", "b", "plan", 99))
             assertEquals(listOf(
                 HomeSearchRecord("a", "夏日重现", "plan", "s", "系列", 10, 70),
-                HomeSearchRecord("b", "Fate", "watching", "gone", null, 20, 20),
+                HomeSearchRecord("b", "Fate", "watching", null, null, 20, 20),
                 HomeSearchRecord("d", "独立", "completed", null, null, 40, 40)
             ), repo.getRecords())
         } finally { db.close() }
@@ -81,7 +81,7 @@ class HomeSearchRoomTest {
                 r = r.copy(seriesName = "新系列")
                 expect(r)
                 series.softDelete("s", 200)
-                expect(r.copy(seriesName = null))
+                expect(r.copy(seriesId = null, seriesName = null))
                 series.restore("s")
                 expect(r)
                 anime.softDelete("a", 300)
@@ -144,6 +144,21 @@ class HomeSearchRoomTest {
                 assertEquals(progress.copy(tags = listOf("战斗", "奇幻")), tagged)
                 assertEquals(listOf(tagged), repo.getRecords())
             } finally { job.cancelAndJoin(); snapshots.close() }
+        } finally { db.close() }
+    }
+    @Test fun missingSeriesIsStandaloneWithoutRewritingStoredAssociation() = runBlocking {
+        val db = database()
+        try {
+            val dao = db.animeDao()
+            val original = AnimeEntity(id = "orphan", title = "独立显示", currentStatus = "plan",
+                createdAt = 1, seriesId = "not-existing")
+            dao.insert(original)
+            val projected = dao.getHomeSearchRecords().single()
+            assertNull(projected.seriesId); assertNull(projected.seriesName)
+            // 恢复关联目标后，原始 seriesId 仍在，无须修复番剧实体。
+            db.animeSeriesDao().insert(AnimeSeriesEntity(id = "not-existing", name = "恢复系列"))
+            assertEquals("not-existing", dao.getHomeSearchRecords().single().seriesId)
+            assertEquals("恢复系列", dao.getHomeSearchRecords().single().seriesName)
         } finally { db.close() }
     }
 }

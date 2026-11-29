@@ -3,6 +3,7 @@ package com.example.otakumaster.data.query
 /**
  * OTK-09 D1：只读搜索投影，不是 Entity，不进入备份或数据库 Schema。
  * seriesId 保留原关联；seriesName 为 null 表示无关联或系列不存在/已软删除。
+ * OTK-11：上述是 D1 原始口径；首页 SQL 现仅投影有效系列 ID，失效关联 ID/名称均为 null。
  * effectiveUpdatedAt 与旧列表的时间排序口径相同。
  * 仅供检索和首页展示，不得作为完整 AnimeEntity 写回数据库。
  */

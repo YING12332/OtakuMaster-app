@@ -257,7 +257,7 @@ class HomeCardDisplayUiTest {
                 val cardBrands = actualCards.getValue(dark).take(3)
                 topBrands.zip(cardBrands).forEach { (top, card) ->
                     assertEquals(1f, top.background.alpha, .001f)
-                    assertEquals(.30f, card.background.alpha, .001f)
+                    assertEquals(.30f, card.background.alpha, 1f / 255f)
                     assertEquals(top.background, card.background.copy(alpha = 1f))
                     assertEquals(top.foreground, card.foreground)
                     assertEquals(1f, card.foreground.alpha, .001f)
