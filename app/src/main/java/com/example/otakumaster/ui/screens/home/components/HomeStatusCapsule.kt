@@ -1,6 +1,5 @@
 package com.example.otakumaster.ui.screens.home.components
 
-import android.annotation.SuppressLint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -50,17 +49,19 @@ import kotlin.math.roundToInt
  * 真实选中状态由调用方持有，拖动过程中不发送业务查询请求。
  * 不显示分类数量，不依赖 Repository，也不修改全局导航或主题。
  */
-@SuppressLint("UnusedBoxWithConstraintsScope")
 @Composable
 fun HomeStatusCapsule(
     selectedTab: AnimeStatusTab,
     onTabChange: (AnimeStatusTab) -> Unit,
     modifier: Modifier = Modifier,
-    animationEnabled: Boolean = true
+    animationEnabled: Boolean = true,
+    includeAll: Boolean = true,
+    enabled: Boolean = true
 ) {
     // 当前五个中文分类保持固定从左至右的次序，与轨道物理坐标一致。
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        val tabs = AnimeStatusTab.entries
+        // OTK-15：添加页复用同一轨道、滑块、配色和手势，默认仍为首页五分类。
+        val tabs = remember(includeAll) { AnimeStatusTab.entries.filter { includeAll || it != AnimeStatusTab.ALL } }
         val scheme = MaterialTheme.colorScheme
         val trackColor = scheme.surfaceContainerHigh
         // 主题的三组品牌前景色已经在 R2 互换；不能直接使用旧状态 accent。
@@ -73,12 +74,13 @@ fun HomeStatusCapsule(
         val trackHeight = maxOf(32.dp, labelHeight + 12.dp)
         val sliderHeight = trackHeight - 6.dp
         val touchHeight = maxOf(48.dp, trackHeight + 4.dp)
-        val selectedIndex = selectedTab.ordinal
+        val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
         val state = rememberOtakuNavigationSliderState(selectedIndex, tabs.size)
         val scroll = rememberScrollState()
         val scope = rememberCoroutineScope()
         val latestTab by rememberUpdatedState(selectedTab)
         val latestCallback by rememberUpdatedState(onTabChange)
+        val latestEnabled by rememberUpdatedState(enabled)
         val physics = remember { OtakuNavigationSliderPhysicsConfig(stiffness = 230f,
             dampingRatio = .79f, snapMode = OtakuSliderSnapMode.VelocityAware) }
 
@@ -90,7 +92,7 @@ fun HomeStatusCapsule(
         // 选中项只由点击或正常释放提交；视觉动画与实际选中语义分离。
         fun submit(index: Int) {
             val tab = tabs[index]
-            if (tab != latestTab) latestCallback(tab)
+            if (latestEnabled && tab != latestTab) latestCallback(tab)
         }
         // 必须在 pointerInput 的长期协程中读取最新回调，而不是捕获旧重组实例。
         val latestSubmit by rememberUpdatedState<(Int) -> Unit>({ submit(it) })
@@ -137,9 +139,9 @@ fun HomeStatusCapsule(
                 else -> lerp(palettes[lower].background, palettes[upper].background, fraction)
             }
 
-            Box(Modifier.fillMaxSize().homeStatusCapsuleGesture(scope, state, geometry, scroll,
+            Box(Modifier.fillMaxSize().then(if (enabled) Modifier.homeStatusCapsuleGesture(scope, state, geometry, scroll,
                 viewport.toFloat(), sliderTop, sliderHeightPx, edgeZone, edgeVelocity, physics,
-                animationEnabled, onTargetSelected = { latestSubmit(it) })) {
+                animationEnabled, onTargetSelected = { latestSubmit(it) }) else Modifier)) {
                 // 视觉外框固定，裁剪仅作用于 32dp 的绘制层，不缩小 48dp 的点击层。
                 Box(Modifier.align(Alignment.Center).fillMaxWidth().height(trackHeight)
                     .shadow(1.dp, CircleShape, clip = false).clip(CircleShape)
@@ -162,7 +164,7 @@ fun HomeStatusCapsule(
                             }
                             Box(Modifier.absoluteOffset {
                                 IntOffset(metrics.itemLeftPx(index).roundToInt(), 0)
-                            }.size(itemWidth, touchHeight).selectable(selected = active,
+                            }.size(itemWidth, touchHeight).selectable(selected = active, enabled = enabled,
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null, role = Role.Tab, onClick = {
                                     if (state.targetIndex != index || state.isDragging) {
