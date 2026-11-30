@@ -321,7 +321,9 @@ fun HomeLibraryFeed(
     onRetry: (() -> Unit)? = null,
     categoryBrowseState: HomeCategoryBrowseState? = null,
     browseCriteria: HomeBrowseCriteria? = null,
-    searchPresentation: HomeSearchPresentation? = null
+    searchPresentation: HomeSearchPresentation? = null,
+    onRemoveTag: ((String) -> Unit)? = null,
+    onClearTags: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -497,6 +499,9 @@ fun HomeLibraryFeed(
                         Column(bodyFade.fillMaxWidth().padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(searchPresentation?.countsText ?: "番剧 ${result.animeCount} 部 · 系列 ${result.seriesCount} 个",
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (searchPresentation != null && searchPresentation.request.filter.active && onRemoveTag != null && onClearTags != null) {
+                                HomeActiveTagFilters(searchPresentation.request.filter, onRemoveTag, onClearTags)
+                            }
                             if (searchPresentation?.failed == true) {
                                 Text(searchPresentation.errorMessage, style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error)

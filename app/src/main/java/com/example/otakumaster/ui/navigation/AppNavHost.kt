@@ -14,6 +14,7 @@ import com.example.otakumaster.ui.navigation.otakuPopEnterTransition
 import com.example.otakumaster.ui.navigation.otakuPopExitTransition
 import com.example.otakumaster.ui.screens.middle.MiddlePageScreen
 import com.example.otakumaster.ui.screens.home.HomeScreen
+import com.example.otakumaster.ui.screens.home.HomeSortFilterScreen
 import com.example.otakumaster.ui.screens.profile.ProfileScreen
 import com.example.otakumaster.ui.screens.add.AddAnimeScreen
 import com.example.otakumaster.ui.screens.add.AddSeriesScreen
@@ -36,14 +37,16 @@ fun AppNavHost(
         popEnterTransition = { otakuPopEnterTransition() }
     ) {
         // 一级页面的导航占位由 OtakuNavigationScaffold 统一测量，
-        // 不再固定预留 55dp，避免底部和侧边导航出现重复留白。
-        composable(AppRoute.Home.route) {
+// 不再固定预留 55dp，避免底部和侧边导航出现重复留白。
+// OTK-12 R2：直接传递首页返回栈对象，避免在 Composition 中重复查找。
+        composable(AppRoute.Home.route) { homeEntry ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
             ) {
                 HomeScreen(
-                    navController = navController
+                    navController = navController,
+                    homeEntry = homeEntry
                 )
             }
         }
@@ -64,6 +67,14 @@ fun AppNavHost(
             ) {
                 ProfileScreen()
             }
+        }
+
+        // OTK-12 R2：使用当前排序筛选页面的返回栈对象作为缓存依据。
+        composable(AppRoute.HomeSortFilter.route) { filterEntry ->
+            HomeSortFilterScreen(
+                navController = navController,
+                filterEntry = filterEntry
+            )
         }
 
         composable(AppRoute.AddAnime.route) {

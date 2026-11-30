@@ -50,7 +50,7 @@ class HomeCategoryBrowseState internal constructor(
                 val data = state.snapshot()
                 buildList<Any> {
                     // 整数版本标记与旧 Saver 的首个字符串字段区分，兼容 OTK-08 状态。
-                    add(2)
+                    add(3)
                     add(data.criteria?.keyword ?: "")
                     add(data.criteria?.folded ?: false)
                     add(data.criteria?.sort?.name ?: "")
@@ -64,13 +64,17 @@ class HomeCategoryBrowseState internal constructor(
                     }
                     writeAnchors(data.anchors)
                     writeAnchors(data.normalAnchors)
+                    // OTK-12：筛选条件追加到旧格式尾部；不改变行锚点编码。
+                    add(data.criteria?.filter?.mode?.name ?: "All")
+                    add(ArrayList(data.criteria?.filter?.tags.orEmpty()))
                 }
             },
             restore = { saved ->
-                val version2 = saved.firstOrNull() == 2
+                val version3 = saved.firstOrNull() == 3
+                val version2 = version3 || saved.firstOrNull() == 2
                 val base = if (version2) 1 else 0
                 val sort = HomeLibrarySort.entries.firstOrNull { it.name == saved.getOrNull(base + 2) }
-                val criteria = sort?.let { HomeBrowseCriteria(saved.getOrNull(base) as? String ?: "",
+                var criteria = sort?.let { HomeBrowseCriteria(saved.getOrNull(base) as? String ?: "",
                     saved.getOrNull(base + 1) as? Boolean ?: false, it) }
                 val header = (saved.getOrNull(base + 3) as? Int ?: 0).let { if (it < 0) null else it }
                 fun readAnchors(start: Int, count: Int): Map<HomeBrowseKey, HomeBrowseAnchor> = buildMap {
@@ -91,6 +95,11 @@ class HomeCategoryBrowseState internal constructor(
                 val normal = if (version2 && !criteria?.keyword.isNullOrEmpty())
                     readAnchors(normalStart + 1, (saved.getOrNull(normalStart) as? Int ?: 0).coerceIn(0, 10))
                     else emptyMap()
+                if (version3) {
+                    val normalCount = (saved.getOrNull(normalStart) as? Int ?: 0).coerceIn(0, 10)
+                    val filterStart = normalStart + 1 + normalCount * 7
+                    criteria = criteria?.copy(filter = HomeTagFilter.restore(saved.getOrNull(filterStart + 1), saved.getOrNull(filterStart)))
+                }
                 HomeCategoryBrowseState(HomeBrowseSnapshot(criteria, header, anchors, normal))
             }
         )

@@ -2,6 +2,7 @@ package com.example.otakumaster.ui.screens.home.components
 
 import android.annotation.SuppressLint
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -33,7 +34,9 @@ fun HomeLibraryControls(
     modifier: Modifier = Modifier,
     gridRowsState: LazyListState? = null,
     listState: LazyListState? = null,
-    onDisplayModeChanged: (HomeLibraryDisplayMode) -> Unit = {}
+    onDisplayModeChanged: (HomeLibraryDisplayMode) -> Unit = {},
+    onOpenSortFilter: (() -> Unit)? = null,
+    onFoldedChanged: (Boolean) -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     fun toggleDisplayMode() {
@@ -53,8 +56,9 @@ fun HomeLibraryControls(
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         HomeSearchRow(library.query, library::updateQuery, onAddAnimeClick, onAddSeriesClick)
         HomeLibraryToolbar(library.selectedTab, library::updateSelectedTab, library.folded,
-            library::toggleFolded, library.sortMode, library::updateSortMode,
-            library.displayMode, { toggleDisplayMode() })
+            { library.toggleFolded(); onFoldedChanged(library.folded) }, library.sortMode, library::updateSortMode,
+            library.displayMode, { toggleDisplayMode() }, onOpenSortFilter = onOpenSortFilter,
+            filterActive = library.tagFilter.active)
     }
 }
 
@@ -70,7 +74,9 @@ fun HomeLibraryToolbar(
     onSortChange: (HomeLibrarySort) -> Unit,
     displayMode: HomeLibraryDisplayMode,
     onDisplayModeChange: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenSortFilter: (() -> Unit)? = null,
+    filterActive: Boolean = false
 ) {
     val toolsScroll = rememberScrollState()
     var sortExpanded by remember { mutableStateOf(false) }
@@ -90,13 +96,17 @@ fun HomeLibraryToolbar(
                     modifier = Modifier.size(16.dp))
             }
             Box {
-                IconButton(onClick = { sortExpanded = true }, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = { if (onOpenSortFilter != null) onOpenSortFilter() else sortExpanded = true }, modifier = Modifier.size(32.dp)) {
                     Icon(Icons.AutoMirrored.Filled.Sort
-                        , "排序：${sortMode.label}", tint = foreground, modifier = Modifier.size(16.dp))
+                        , if (onOpenSortFilter != null) "排序与筛选：${sortMode.label}${if (filterActive) "，筛选已启用" else ""}" else "排序：${legacySortLabel(sortMode)}", tint = foreground, modifier = Modifier.size(16.dp))
                 }
-                DropdownMenu(expanded = sortExpanded, onDismissRequest = { sortExpanded = false }) {
-                    HomeLibrarySort.entries.forEach { option ->
-                        DropdownMenuItem(text = { Text(option.label,
+                if (onOpenSortFilter != null && filterActive) {
+                    Box(Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 3.dp)
+                        .size(6.dp).background(foreground, androidx.compose.foundation.shape.CircleShape))
+                }
+                DropdownMenu(expanded = onOpenSortFilter == null && sortExpanded, onDismissRequest = { sortExpanded = false }) {
+                    HomeLibrarySort.entries.take(4).forEach { option ->
+                        DropdownMenuItem(text = { Text(legacySortLabel(option),
                             fontWeight = if (option == sortMode) FontWeight.Bold else FontWeight.Normal) },
                             onClick = { sortExpanded = false; onSortChange(option) },
                             modifier = Modifier.semantics { selected = option == sortMode })
@@ -127,4 +137,11 @@ fun HomeLibraryToolbar(
             }
         }
     }
+}
+
+// 旧 Preview/兼容工具栏维持四种旧排序菜单及语义描述，正式首页走新页面。
+private fun legacySortLabel(sort: HomeLibrarySort): String = when (sort) {
+    HomeLibrarySort.Recent -> "最近更新"
+    HomeLibrarySort.Oldest -> "最早更新"
+    else -> sort.label
 }

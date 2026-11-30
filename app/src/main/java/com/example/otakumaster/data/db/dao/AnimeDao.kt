@@ -23,19 +23,25 @@ private const val HOME_LIBRARY_STATISTICS_SQL = """
 """
 
 // OTK-09 D1：只读投影，同时观察番剧、系列及状态事件。
+// OTK-12：增加有效痕迹时间聚合，Room 同时观察第四张表。
 // 与原列表一致，仅取当前状态的最新事件；无对应事件则回退创建时间。
 // ID 固定排序用于稳定快照比较，不是最终 UI 排序。
 private const val HOME_SEARCH_RECORDS_SQL = """
     SELECT a.id AS id, a.title AS title, a.currentStatus AS currentStatus,
            s.id AS seriesId, s.name AS seriesName, a.createdAt AS createdAt,
            IFNULL(e.maxChangedAt, a.createdAt) AS effectiveUpdatedAt,
-           a.episode AS episode, a.tags AS tags
+           a.episode AS episode, a.tags AS tags,
+           t.latestTraceAt AS latestTraceAt
     FROM anime a
     LEFT JOIN (
         SELECT animeId, status, MAX(changedAt) AS maxChangedAt
         FROM anime_status_event GROUP BY animeId, status
     ) e ON a.id = e.animeId AND a.currentStatus = e.status
     LEFT JOIN anime_series s ON a.seriesId = s.id AND s.isDeleted = 0
+    LEFT JOIN (
+        SELECT animeId, MAX(timeAt) AS latestTraceAt
+        FROM anime_text_entry WHERE isDeleted = 0 GROUP BY animeId
+    ) t ON a.id = t.animeId
     WHERE a.isDeleted = 0
     ORDER BY a.id ASC
 """

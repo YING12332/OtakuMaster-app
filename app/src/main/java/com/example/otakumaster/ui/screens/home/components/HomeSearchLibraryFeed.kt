@@ -25,7 +25,9 @@ fun HomeSearchLibraryFeed(
     scrollableHeader: @Composable () -> Unit,
     pinnedControls: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    gridSpacing: Dp = 10.dp
+    gridSpacing: Dp = 10.dp,
+    onRemoveTag: ((String) -> Unit)? = null,
+    onClearTags: (() -> Unit)? = null
 ) {
     val displayed = presentation.displayed
     // 兼容旧 Feed 的内容/反馈分支；轻量作品由 searchPresentation 单独提供，不走旧实体列表。
@@ -38,6 +40,6 @@ fun HomeSearchLibraryFeed(
         modifier = modifier, contentPadding = PaddingValues(bottom = 12.dp), gridSpacing = gridSpacing,
         scrollableHeader = scrollableHeader, pinnedControls = pinnedControls, onRetry = onRetry,
         categoryBrowseState = browseState,
-        browseCriteria = HomeBrowseCriteria(request.keyword, request.folded, request.sort),
-        searchPresentation = presentation)
+        browseCriteria = HomeBrowseCriteria(request.keyword, request.folded, request.sort, request.filter),
+        searchPresentation = presentation, onRemoveTag = onRemoveTag, onClearTags = onClearTags)
 }

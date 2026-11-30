@@ -18,13 +18,14 @@ import kotlinx.coroutines.flow.Flow
 fun rememberHomeSearchController(
     observeRecords: () -> Flow<List<HomeSearchRecord>>,
     index: HomeSearchIndex,
-    request: HomeSearchRequest
+    request: HomeSearchRequest,
+    prepareRecords: suspend (List<HomeSearchRecord>, HomeSearchSnapshot?) -> HomeSearchSnapshot = index::prepare
 ): HomeSearchController? {
     val scope = rememberCoroutineScope()
     val latest by rememberUpdatedState(request)
-    var controller by remember(observeRecords, index, scope) { mutableStateOf<HomeSearchController?>(null) }
-    DisposableEffect(observeRecords, index, scope) {
-        val created = HomeSearchController(scope, observeRecords, index::prepare, latest)
+    var controller by remember(observeRecords, index, scope, prepareRecords) { mutableStateOf<HomeSearchController?>(null) }
+    DisposableEffect(observeRecords, index, scope, prepareRecords) {
+        val created = HomeSearchController(scope, observeRecords, prepareRecords, latest)
         controller = created
         onDispose { created.close() }
     }

@@ -49,4 +49,28 @@ class HomeDisplayPreferencesTest {
             assertTrue("临时偏好文件写入失败：$name", prefs.edit().putBoolean("test_flush", true).commit())
         } finally { context.deleteSharedPreferences(name) }
     }
+    @Test fun sortFilterAndFoldedPersistWithoutChangingDisplayMode() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "otaku_sort_filter_test_" + java.util.UUID.randomUUID()
+        val prefs = context.getSharedPreferences(name, android.content.Context.MODE_PRIVATE)
+        try {
+            val wrapper = HomePreferences(prefs)
+            val settings = com.example.otakumaster.ui.screens.home.model.HomeSortFilterSettings(
+                com.example.otakumaster.ui.screens.home.model.HomeLibrarySort.TraceOldest,
+                com.example.otakumaster.ui.screens.home.model.HomeTagFilter.of(listOf("A, B", "校园"),
+                    com.example.otakumaster.ui.screens.home.model.HomeTagMatchMode.Any))
+            wrapper.saveDisplayMode(HomeLibraryDisplayMode.List)
+            wrapper.saveFolded(true)
+            wrapper.saveSortFilter(settings)
+            assertTrue(prefs.edit().putInt("test_flush", 1).commit())
+            val restored = HomePreferences(context.getSharedPreferences(name, android.content.Context.MODE_PRIVATE))
+            assertEquals(settings, restored.readSortFilter())
+            assertTrue(restored.readFolded())
+            assertEquals(HomeLibraryDisplayMode.List, restored.readDisplayMode())
+            assertTrue(prefs.edit().putInt(HomePreferences.SORT_KEY, 7).putBoolean(HomePreferences.TAGS_KEY, true)
+                .putInt(HomePreferences.FOLD_KEY, 1).putString(HomePreferences.MATCH_KEY, "invalid").commit())
+            assertEquals(com.example.otakumaster.ui.screens.home.model.HomeSortFilterSettings(), restored.readSortFilter())
+            assertFalse(restored.readFolded())
+        } finally { context.deleteSharedPreferences(name) }
+    }
 }

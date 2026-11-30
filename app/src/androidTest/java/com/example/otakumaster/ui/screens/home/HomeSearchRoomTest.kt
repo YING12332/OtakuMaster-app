@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.otakumaster.data.db.OtakuDatabase
 import com.example.otakumaster.data.db.entities.AnimeEntity
+import com.example.otakumaster.data.db.entities.AnimeTextEntryEntity
 import com.example.otakumaster.data.db.entities.AnimeSeriesEntity
 import com.example.otakumaster.data.db.entities.AnimeStatusEventEntity
 import com.example.otakumaster.data.query.HomeSearchRecord
@@ -159,6 +160,30 @@ class HomeSearchRoomTest {
             db.animeSeriesDao().insert(AnimeSeriesEntity(id = "not-existing", name = "恢复系列"))
             assertEquals("not-existing", dao.getHomeSearchRecords().single().seriesId)
             assertEquals("恢复系列", dao.getHomeSearchRecords().single().seriesName)
+        } finally { db.close() }
+    }
+    @Test fun traceTimeObservesEditDeleteAndRestore() = runBlocking {
+        val db = database()
+        try {
+            db.animeDao().insert(AnimeEntity(id = "a", title = "A", currentStatus = "plan", createdAt = 1))
+            val repo = HomeSearchRepository(db)
+            val trace = db.animeTextEntryDao()
+            val updates = Channel<List<HomeSearchRecord>>(Channel.UNLIMITED)
+            val job = launch { repo.observeRecords().collect { updates.send(it) } }
+            try {
+                suspend fun expect(time: Long?) {
+                    assertEquals(time, withTimeout(10_000L) { updates.receive() }.single().latestTraceAt)
+                    assertEquals(time, repo.getRecords().single().latestTraceAt)
+                }
+                expect(null)
+                val first = AnimeTextEntryEntity("t1", "a", "记录", 10)
+                trace.insert(first); expect(10L)
+                trace.insert(AnimeTextEntryEntity("t2", "a", "另一条", 20)); expect(20L)
+                trace.update(first.copy(timeAt = 30, isEdited = 1)); expect(30L)
+                trace.softDelete("t1", 40); expect(20L)
+                trace.softDelete("t2", 41); expect(null)
+                trace.restore("t1"); expect(30L)
+            } finally { job.cancelAndJoin(); updates.close() }
         } finally { db.close() }
     }
 }

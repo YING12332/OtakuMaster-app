@@ -3,6 +3,8 @@ package com.example.otakumaster.ui.screens.home
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -16,12 +18,14 @@ import androidx.navigation.NavHostController
 import com.example.otakumaster.OtakuMasterApp
 import com.example.otakumaster.ui.navigation.AppRoute
 import com.example.otakumaster.ui.screens.home.components.HomeSearchLibraryFeed
-import com.example.otakumaster.core.search.SearchDocumentBuilder
-import com.example.otakumaster.core.search.pinyin.AndroidIcuPinyinProvider
 import com.example.otakumaster.data.preferences.HomePreferences
 import com.example.otakumaster.ui.screens.home.model.HomeUiState
+import com.example.otakumaster.ui.screens.home.model.HomeSortFilterSettings
+import com.example.otakumaster.ui.screens.home.model.HomeTagFilter
 import com.example.otakumaster.data.repository.HomeSearchRepository
-import com.example.otakumaster.ui.screens.home.search.HomeSearchIndex
+import com.example.otakumaster.ui.screens.home.search.HomeSearchSession
+import androidx.lifecycle.ViewModelProvider
+import androidx.navigation.NavBackStackEntry
 import com.example.otakumaster.ui.screens.home.search.HomeSearchRequest
 import com.example.otakumaster.ui.screens.home.search.homeSearchPresentation
 import com.example.otakumaster.ui.screens.home.search.rememberHomeSearchController
@@ -33,7 +37,10 @@ import com.example.otakumaster.ui.screens.home.model.rememberHomeDualViewState
 import com.example.otakumaster.ui.screens.home.model.rememberHomeStatisticsState
 
 @Composable
-fun HomeScreen(navController: NavHostController) {
+fun HomeScreen(
+    navController: NavHostController,
+    homeEntry: NavBackStackEntry
+) {
     val app = LocalContext.current.applicationContext as OtakuMasterApp
     // 保持 Repository 实例稳定，避免 Compose 重组时
 // 重新创建统计状态及重复启动 Room Flow 查询。
@@ -46,19 +53,39 @@ fun HomeScreen(navController: NavHostController) {
     // 原有固定 55dp / 45dp 容器已取消，由实际内容测量。
     // OTK-10：仅在首次创建且无 Saver 恢复值时使用长期展示偏好。
     val preferences = remember(app) { HomePreferences(app) }
-    val initialLibrary = remember(preferences) { HomeUiState(displayMode = preferences.readDisplayMode()) }
+    val initialLibrary = remember(preferences) {
+        val settings = preferences.readSortFilter()
+        HomeUiState(displayMode = preferences.readDisplayMode(), folded = preferences.readFolded(),
+            sortMode = settings.sort, tagFilter = settings.filter)
+    }
     val homeState = rememberHomeDualViewState(initialLibraryState = initialLibrary, memoriesAvailable = false)
     val library = homeState.library
+//    val homeEntry = remember(navController) { navController.getBackStackEntry(AppRoute.Home.route) }
+    val applied by homeEntry.savedStateHandle.getStateFlow(HOME_SORT_FILTER_APPLIED, false).collectAsState()
+    val appliedSettings = if (applied) preferences.readSortFilter() else HomeSortFilterSettings(library.sortMode, library.tagFilter)
+    LaunchedEffect(applied) {
+        if (applied) {
+            library.applySortFilter(preferences.readSortFilter())
+            homeEntry.savedStateHandle[HOME_SORT_FILTER_APPLIED] = false
+        }
+    }
+    fun applyTags(filter: HomeTagFilter) {
+        val settings = HomeSortFilterSettings(library.sortMode, filter)
+        library.applySortFilter(settings)
+        preferences.saveSortFilter(settings)
+    }
     var statisticsRetry by remember { mutableStateOf(0) }
     val statistics by rememberHomeStatisticsState(repo, statisticsRetry)
     // OTK-09 G：搜索源独立于原有统计；关键词、展示方式、主题和 IME 不重建观察。
     val searchRepo = remember(app) { HomeSearchRepository(app.database) }
     val observe = remember(searchRepo) { searchRepo::observeRecords }
-    val index = remember(app) { HomeSearchIndex(SearchDocumentBuilder(AndroidIcuPinyinProvider())) }
-    val request = remember(library.query, library.selectedTab, library.folded, library.sortMode) {
-        HomeSearchRequest.fromRaw(library.query, library.selectedTab, library.folded, library.sortMode)
+    // OTK-12：导航到排序筛选页再返回时，复用同一首页返回栈内的成功标题快照。
+    val searchSession = remember(homeEntry) { ViewModelProvider(homeEntry)[HomeSearchSession::class.java] }
+    val prepareRecords = remember(searchSession) { searchSession::prepare }
+    val request = remember(library.query, library.selectedTab, library.folded, appliedSettings) {
+        HomeSearchRequest.fromRaw(library.query, library.selectedTab, library.folded, appliedSettings.sort, appliedSettings.filter)
     }
-    val searchController = rememberHomeSearchController(observe, index, request)
+    val searchController = rememberHomeSearchController(observe, searchSession.index, request, prepareRecords)
     val presentation = homeSearchPresentation(searchController, request)
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, searchController) {
@@ -68,6 +95,7 @@ fun HomeScreen(navController: NavHostController) {
             if (event == Lifecycle.Event.ON_RESUME) {
                 if (hasResumed) {
                     // Room 已自动监听三张表；恢复页面时保留显式刷新兜底，不由搜索输入触发。
+                    // OTK-12：现同时观察第四张痕迹表。
                     searchController?.refresh()
                     statisticsRetry++
                 }
@@ -94,7 +122,11 @@ fun HomeScreen(navController: NavHostController) {
             HomeLibraryControls(library,
                 onAddAnimeClick = { navController.navigate(AppRoute.AddAnime.route) },
                 onAddSeriesClick = { navController.navigate(AppRoute.AddSeries.route) },
-                onDisplayModeChanged = preferences::saveDisplayMode)
+                onDisplayModeChanged = preferences::saveDisplayMode,
+                onFoldedChanged = preferences::saveFolded,
+                onOpenSortFilter = {
+                    navController.navigate(AppRoute.HomeSortFilter.route) { launchSingleTop = true }
+                })
             // OTK-08 D：正式列表由 categoryBrowseState 协调；不再让工具栏异步滚动旧控制器。
         },
         headerAction = { HomeRandomAnimeAction() },
@@ -111,7 +143,9 @@ fun HomeScreen(navController: NavHostController) {
                 gridSpacing = info.gridSpacing,
                 scrollableHeader = header,
                 pinnedControls = controls,
-                onRetry = { searchController?.retry() }
+                onRetry = { searchController?.retry() },
+                onRemoveTag = { applyTags(library.tagFilter.remove(it)) },
+                onClearTags = { applyTags(HomeTagFilter.of(mode = library.tagFilter.mode)) }
             )
         }
         // OTK-37 完成真实回忆内容后再传入 memoriesContent 并启用 memoriesAvailable。

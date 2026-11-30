@@ -23,7 +23,8 @@ class HomeSearchSnapshot internal constructor(
     val entries: List<HomeIndexedSearchRecord>,
     internal val documentsByTitle: Map<String, AnimeSearchDocument>,
     // OTK-11：快照内统计一次，后续关键词查询不重复扫描全库以计算状态分布。
-    internal val seriesById: Map<String, HomeIndexedSeries> = emptyMap()
+    internal val seriesById: Map<String, HomeIndexedSeries> = emptyMap(),
+    internal val nameKeys: Map<String, HomeNameKey> = emptyMap()
 ) {
     val recordCount: Int get() = entries.size
     val distinctTitleCount: Int get() = documentsByTitle.size
@@ -58,6 +59,12 @@ class HomeSearchIndex(private val builder: SearchDocumentBuilder) {
         }
         val entries = ArrayList<HomeIndexedSearchRecord>(records.size)
         val documents = HashMap<String, AnimeSearchDocument>()
+        val nameKeys = HashMap<String, HomeNameKey>()
+        fun cacheName(title: String, document: AnimeSearchDocument? = null) {
+            nameKeys.getOrPut(title) {
+                previous?.nameKeys?.get(title) ?: HomeNameKey.from(document ?: builder.build(title, checkCancelled))
+            }
+        }
         val ids = HashSet<String>()
         val seriesRecords = LinkedHashMap<String, MutableList<HomeSearchRecord>>()
         for (record in records) {
@@ -68,8 +75,10 @@ class HomeSearchIndex(private val builder: SearchDocumentBuilder) {
                     ?: builder.build(record.title, checkCancelled)
             }
             entries.add(HomeIndexedSearchRecord(record, document))
+            cacheName(record.title, document)
             record.activeSeriesId?.let {
                 seriesRecords.getOrPut(it) { ArrayList() }.add(record)
+                cacheName(record.seriesName ?: "未命名系列")
             }
         }
         val series = seriesRecords.mapValues { (_, members) ->
@@ -77,6 +86,6 @@ class HomeSearchIndex(private val builder: SearchDocumentBuilder) {
             HomeIndexedSeries(members, HomeSeriesDistribution.from(members, checkCancelled))
         }
         checkCancelled()
-        HomeSearchSnapshot(entries, documents, series)
+        HomeSearchSnapshot(entries, documents, series, nameKeys)
     }
 }

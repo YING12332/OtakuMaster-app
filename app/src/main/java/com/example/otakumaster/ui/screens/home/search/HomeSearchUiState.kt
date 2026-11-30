@@ -5,21 +5,24 @@ import com.example.otakumaster.core.search.SearchRange
 import com.example.otakumaster.data.query.HomeSearchRecord
 import com.example.otakumaster.ui.screens.home.model.AnimeStatusTab
 import com.example.otakumaster.ui.screens.home.model.HomeLibrarySort
+import com.example.otakumaster.ui.screens.home.model.HomeTagFilter
 
 /** 只包含影响搜索结果的条件；网格/列表、IME、主题和原始输入不属于请求。 */
 data class HomeSearchRequest private constructor(
     val keyword: String,
     val tab: AnimeStatusTab,
     val folded: Boolean,
-    val sort: HomeLibrarySort
+    val sort: HomeLibrarySort,
+    val filter: HomeTagFilter = HomeTagFilter.of()
 ) {
     companion object {
         fun fromRaw(
             raw: String = "",
             tab: AnimeStatusTab = AnimeStatusTab.ALL,
             folded: Boolean = false,
-            sort: HomeLibrarySort = HomeLibrarySort.Recent
-        ): HomeSearchRequest = HomeSearchRequest(SearchQuery.compile(raw).key, tab, folded, sort)
+            sort: HomeLibrarySort = HomeLibrarySort.Recent,
+            filter: HomeTagFilter = HomeTagFilter.of()
+        ): HomeSearchRequest = HomeSearchRequest(SearchQuery.compile(raw).key, tab, folded, sort, filter.effective())
     }
 }
 

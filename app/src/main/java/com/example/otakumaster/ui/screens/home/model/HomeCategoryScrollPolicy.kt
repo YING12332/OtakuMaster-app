@@ -4,7 +4,7 @@ package com.example.otakumaster.ui.screens.home.model
 data class HomeBrowseKey(val tab: AnimeStatusTab, val mode: HomeLibraryDisplayMode)
 
 /** 搜索、排序或聚合改变时，旧的作品位置不再属于当前浏览条件。 */
-data class HomeBrowseCriteria(val keyword: String, val folded: Boolean, val sort: HomeLibrarySort)
+data class HomeBrowseCriteria(val keyword: String, val folded: Boolean, val sort: HomeLibrarySort, val filter: HomeTagFilter = HomeTagFilter.of())
 
 /** null headerOffsetPx 表示共享头部已完全滚出；非 null 表示露出程度。 */
 data class HomeBrowseSnapshot(
@@ -18,7 +18,7 @@ data class HomeBrowseSnapshot(
         val old = criteria
         if (old == next) return this
         // 排序或聚合改变会影响两组正文的排列，统一失效，头部始终独立。
-        if (old == null || old.folded != next.folded || old.sort != next.sort) {
+        if (old == null || old.folded != next.folded || old.sort != next.sort || old.filter != next.filter) {
             return copy(criteria = next, anchors = emptyMap(), normalAnchors = emptyMap())
         }
         return when {

@@ -59,7 +59,8 @@ data class HomeUiState(
     val displayMode: HomeLibraryDisplayMode = HomeLibraryDisplayMode.Grid,
 
     /** G-R1：排序与筛选、折叠和布局相互独立。 */
-    val sortMode: HomeLibrarySort = HomeLibrarySort.Recent
+    val sortMode: HomeLibrarySort = HomeLibrarySort.Recent,
+    val tagFilter: HomeTagFilter = HomeTagFilter.of()
 
 ) {
 
@@ -85,7 +86,7 @@ data class HomeUiState(
      * 不视为减少查询结果的筛选条件。
      */
     val hasActiveFilter: Boolean
-        get() = hasQuery || hasStatusFilter
+        get() = hasQuery || hasStatusFilter || tagFilter.active
 }
 
 /**
@@ -146,6 +147,12 @@ class HomeState internal constructor(
 
     val sortMode: HomeLibrarySort
         get() = uiState.sortMode
+
+    val tagFilter: HomeTagFilter get() = uiState.tagFilter
+
+    fun applySortFilter(settings: HomeSortFilterSettings) {
+        uiState = uiState.copy(sortMode = settings.sort, tagFilter = settings.filter)
+    }
 
     /** 排序更新不清空查询、分类、折叠或布局。 */
     fun updateSortMode(sortMode: HomeLibrarySort) {
@@ -281,7 +288,9 @@ class HomeState internal constructor(
 
                         state.displayMode.name,
 
-                        state.sortMode.name
+                        state.sortMode.name,
+                        state.tagFilter.mode.name,
+                        ArrayList(state.tagFilter.tags)
                     )
                 },
 
@@ -321,7 +330,8 @@ class HomeState internal constructor(
                             folded = folded,
 
                             displayMode = displayMode,
-                            sortMode = sortMode
+                            sortMode = sortMode,
+                            tagFilter = HomeTagFilter.restore(saved.getOrNull(6), saved.getOrNull(5))
                         )
                     )
                 }

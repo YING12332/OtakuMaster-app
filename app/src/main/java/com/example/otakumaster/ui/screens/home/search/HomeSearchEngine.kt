@@ -4,10 +4,9 @@ import com.example.otakumaster.core.search.AnimeSearchMatch
 import com.example.otakumaster.core.search.SearchMatcher
 import com.example.otakumaster.core.search.SearchQuery
 import com.example.otakumaster.core.search.SearchRelevance
-import com.example.otakumaster.data.query.AnimeSortField
+import com.example.otakumaster.ui.screens.home.model.HomeSortBasis
 import com.example.otakumaster.data.query.SortDirection
 import com.example.otakumaster.ui.screens.home.model.AnimeStatusTab
-import com.example.otakumaster.ui.screens.home.model.homeTitleSortKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -17,7 +16,7 @@ import kotlin.coroutines.coroutineContext
  * R1：有效搜索时相关度优先，同级沿用用户排序。
  */
 object HomeSearchEngine {
-    private data class Hit(val item: HomeSearchItem.Anime, val titleKey: String)
+    private data class Hit(val item: HomeSearchItem.Anime)
     private class Group(val id: String, val name: String, var count: Int, var latestCreatedAt: Long)
 
     suspend fun search(snapshot: HomeSearchSnapshot, request: HomeSearchRequest): HomeSearchResult =
@@ -32,7 +31,7 @@ object HomeSearchEngine {
                 AnimeStatusTab.COMPLETED -> "completed"
                 AnimeStatusTab.DROPPED -> "dropped"
             }
-            val names = request.sort.field == AnimeSortField.TITLE
+            val names = request.sort.basis == HomeSortBasis.Title
             val asc = request.sort.direction == SortDirection.ASC
             val hits = ArrayList<Hit>()
             val matchesByTitle = HashMap<String, AnimeSearchMatch?>()
@@ -47,6 +46,7 @@ object HomeSearchEngine {
                 val r = entry.record
                 if (status != null && r.currentStatus != status) continue
                 categoryCount++
+                if (!request.filter.matches(r.tags)) continue
                 val match = if (query.isEmpty) null else {
                     // 同名作品只计算一次匹配（含未命中），结果仍按真实 ID 分别保留。
                     val match = if (matchesByTitle.containsKey(r.title)) matchesByTitle[r.title] else
@@ -56,7 +56,7 @@ object HomeSearchEngine {
                 val id = r.activeSeriesId
                 if (id == null) standaloneCount++ else groupIds.add(id)
                 val item = HomeSearchItem.Anime(r, match?.highlightRanges.orEmpty())
-                hits.add(Hit(item, if (names) homeTitleSortKey(r.title) else ""))
+                hits.add(Hit(item))
                 if (match != null) {
                     if (request.folded && id != null) memberRelevance[r.id] = match.sortPriority
                     val key = if (request.folded && id != null) "series_$id" else item.key
@@ -68,14 +68,14 @@ object HomeSearchEngine {
             }
             // SQL 的 NOCASE 在非折叠模式按 Unicode 标量的 UTF-8 字节序比较；
             // 原折叠名称排序使用 Kotlin 字符串顺序。统一增加 ID/key 升序作为同值时的稳定兜底。
+            // OTK-12：以上为旧规则；正式首页现在使用首字母混排和独立时间字段。
             var comparisons = 0
             if (!names || !request.folded) hits.sortWith { a, b ->
                 if (comparisons++ % 256 == 0) check()
                 val ar = a.item.record
                 val br = b.item.record
-                val order = if (names) compareScalarStrings(a.titleKey, b.titleKey)
-                    else ar.effectiveUpdatedAt.compareTo(br.effectiveUpdatedAt)
-                if (order == 0) ar.id.compareTo(br.id) else if (asc) order else -order.sign()
+                if (names) compareHomeNames(snapshot.nameKeys.getValue(ar.title), snapshot.nameKeys.getValue(br.title), ar.id, br.id, asc)
+                else compareHomeTimes(ar, br, request.sort)
             }
             val items: List<HomeSearchItem> = if (!request.folded) {
                 hits.map { check(); it.item }
@@ -110,21 +110,18 @@ object HomeSearchEngine {
                             HomeSeriesMember(matched ?: HomeSearchItem.Anime(record, emptyList()), matched != null)
                         }.toMutableList()
                         // 命中成员沿用相关度 + 用户排序；非当前匹配成员排在后面。
-                        val memberNames = if (names) members.associate { it.anime.record.id to homeTitleSortKey(it.anime.displayTitle) } else emptyMap()
                         members.sortWith { a, b ->
                             if (comparisons++ % 256 == 0) check()
                             val ar = a.anime.record; val br = b.anime.record
                             val matchOrder = b.matchesRequest.compareTo(a.matchesRequest)
                             val rank = (memberRelevance[ar.id] ?: Int.MAX_VALUE)
                                 .compareTo(memberRelevance[br.id] ?: Int.MAX_VALUE)
-                            val order = if (names) compareScalarStrings(memberNames.getValue(ar.id), memberNames.getValue(br.id))
-                                else ar.effectiveUpdatedAt.compareTo(br.effectiveUpdatedAt)
+                            val order = if (names) compareHomeNames(snapshot.nameKeys.getValue(ar.title), snapshot.nameKeys.getValue(br.title), ar.id, br.id, asc)
+                                else compareHomeTimes(ar, br, request.sort)
                             when {
                                 matchOrder != 0 -> matchOrder
                                 rank != 0 -> rank
-                                order == 0 -> ar.id.compareTo(br.id)
-                                asc -> order
-                                else -> -order.sign()
+                                else -> order
                             }
                         }
                         combined.add(HomeSearchItem.Series(g.id, g.name, g.count, g.latestCreatedAt,
@@ -133,11 +130,10 @@ object HomeSearchEngine {
                 }
                 // 时间排序：系列在第一个匹配成员的位置；名称排序：按实际显示的系列名。
                 if (names) {
-                    val keyed = combined.map { check(); it to homeTitleSortKey(it.displayTitle) }.toMutableList()
+                    val keyed = combined.map { check(); it to snapshot.nameKeys.getValue(it.displayTitle) }.toMutableList()
                     keyed.sortWith { a, b ->
                         if (comparisons++ % 256 == 0) check()
-                        val order = a.second.compareTo(b.second)
-                        if (order == 0) a.first.key.compareTo(b.first.key) else if (asc) order else -order.sign()
+                        compareHomeNames(a.second, b.second, a.first.key, b.first.key, asc)
                     }
                     keyed.map { check(); it.first }
                 } else combined
@@ -167,18 +163,4 @@ object HomeSearchEngine {
                 groupIds.size + standaloneCount, groupIds.size, snapshot.seriesById.keys.toSet())
         }
 
-    private fun Int.sign(): Int = compareTo(0)
-
-    private fun compareScalarStrings(a: String, b: String): Int {
-        var i = 0
-        var j = 0
-        while (i < a.length && j < b.length) {
-            val ac = a.codePointAt(i)
-            val bc = b.codePointAt(j)
-            if (ac != bc) return ac.compareTo(bc)
-            i += Character.charCount(ac)
-            j += Character.charCount(bc)
-        }
-        return (a.length - i).compareTo(b.length - j)
-    }
 }

@@ -17,5 +17,7 @@ data class HomeSearchRecord(
     val effectiveUpdatedAt: Long,
     // OTK-10：仅增加卡片展示字段；0 与现有 AnimeEntity 默认值一致。
     val episode: Int? = 0,
-    val tags: List<String> = emptyList()
+    val tags: List<String> = emptyList(),
+    // OTK-12：仅查询有效痕迹的聚合时间，不读取文本内容。
+    val latestTraceAt: Long? = null
 )
