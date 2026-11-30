@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import com.example.otakumaster.OtakuMasterApp
 import com.example.otakumaster.ui.navigation.AppRoute
@@ -25,12 +26,13 @@ import com.example.otakumaster.ui.screens.home.model.HomeTagFilter
 import com.example.otakumaster.data.repository.HomeSearchRepository
 import com.example.otakumaster.ui.screens.home.search.HomeSearchSession
 import androidx.lifecycle.ViewModelProvider
-import androidx.navigation.NavBackStackEntry
 import com.example.otakumaster.ui.screens.home.search.HomeSearchRequest
 import com.example.otakumaster.ui.screens.home.search.homeSearchPresentation
 import com.example.otakumaster.ui.screens.home.search.rememberHomeSearchController
 import com.example.otakumaster.ui.screens.home.components.HomeLibraryControls
 import com.example.otakumaster.ui.screens.home.components.HomeRandomAnimeAction
+import com.example.otakumaster.ui.screens.home.components.HomeRandomAnimeDialog
+import com.example.otakumaster.ui.screens.home.model.HomeRandomSession
 import com.example.otakumaster.ui.screens.home.layout.HomeDualViewLayout
 import com.example.otakumaster.ui.screens.home.model.HomeLibraryDisplayMode
 import com.example.otakumaster.ui.screens.home.model.rememberHomeDualViewState
@@ -60,7 +62,6 @@ fun HomeScreen(
     }
     val homeState = rememberHomeDualViewState(initialLibraryState = initialLibrary, memoriesAvailable = false)
     val library = homeState.library
-//    val homeEntry = remember(navController) { navController.getBackStackEntry(AppRoute.Home.route) }
     val applied by homeEntry.savedStateHandle.getStateFlow(HOME_SORT_FILTER_APPLIED, false).collectAsState()
     val appliedSettings = if (applied) preferences.readSortFilter() else HomeSortFilterSettings(library.sortMode, library.tagFilter)
     LaunchedEffect(applied) {
@@ -106,6 +107,20 @@ fun HomeScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    // OTK-14：会话不属于可能被 LazyColumn 回收的头部按钮。
+    val randomSession = remember(homeEntry) { ViewModelProvider(homeEntry)[HomeRandomSession::class.java] }
+    val randomController = remember(randomSession, repo) { randomSession.controller(repo) }
+    val randomState by randomController.state.collectAsState()
+    var homeResumed by remember(homeEntry) { mutableStateOf(homeEntry.lifecycle.currentState == Lifecycle.State.RESUMED) }
+    DisposableEffect(homeEntry, randomController) {
+        val observer = LifecycleEventObserver { _, _ ->
+            homeResumed = homeEntry.lifecycle.currentState == Lifecycle.State.RESUMED
+            if (homeResumed) randomController.resume()
+        }
+        homeEntry.lifecycle.addObserver(observer)
+        onDispose { homeEntry.lifecycle.removeObserver(observer) }
+    }
+
     HomeDualViewLayout(
         selectedView = homeState.selectedView,
         statistics = statistics,
@@ -129,7 +144,7 @@ fun HomeScreen(
                 })
             // OTK-08 D：正式列表由 categoryBrowseState 协调；不再让工具栏异步滚动旧控制器。
         },
-        headerAction = { HomeRandomAnimeAction() },
+        headerAction = { HomeRandomAnimeAction(onClick = randomController::open) },
         libraryContent = { info, header, controls ->
             HomeSearchLibraryFeed(
                 presentation = presentation,
@@ -150,4 +165,14 @@ fun HomeScreen(
         }
         // OTK-37 完成真实回忆内容后再传入 memoriesContent 并启用 memoriesAvailable。
     )
+    // 弹窗在头部和列表之外；只有首页 RESUMED 且会话未暂时隐藏时才显示。
+    randomState?.takeIf { homeResumed && !it.hidden }?.let { state ->
+        HomeRandomAnimeDialog(state, onClose = randomController::close,
+            onNext = randomController::nextOrRetry,
+            onDetail = {
+                randomController.openDetail { id ->
+                    navController.navigate(AppRoute.AnimeDetail.create(id)) { launchSingleTop = true }
+                }
+            })
+    }
 }
