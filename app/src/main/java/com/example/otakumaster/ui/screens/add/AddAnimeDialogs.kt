@@ -1,14 +1,12 @@
 package com.example.otakumaster.ui.screens.add
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -23,13 +21,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.otakumaster.data.db.entities.AnimeSeriesEntity
+import com.example.otakumaster.ui.theme.NeutralDialogElevation
+import com.example.otakumaster.ui.theme.OtakuDialogShape
+import com.example.otakumaster.ui.theme.otakuDialogPalette
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -46,31 +46,37 @@ internal fun AddFormDialog(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val configuration = LocalConfiguration.current
+    val palette = otakuDialogPalette()
     val width = minOf(preferredWidth, (configuration.screenWidthDp.dp - 24.dp).coerceAtLeast(1.dp))
     val height = minOf(preferredHeight, (configuration.screenHeightDp.dp - 24.dp).coerceAtLeast(1.dp))
     Dialog(onDismissRequest = { if (!busy) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false,
         dismissOnBackPress = !busy, dismissOnClickOutside = !busy)) {
-        Surface(Modifier.size(width, height).testTag(tag), shape = RoundedCornerShape(28.dp), tonalElevation = 3.dp) {
-            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    IconButton(onClick = onDismiss, enabled = !busy) { Icon(Icons.Default.Close, contentDescription = "关闭") }
-                }
-                Column(Modifier.weight(1f).fillMaxWidth(), content = content)
-                extraFooter?.invoke()
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onDismiss, enabled = !busy, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("取消") }
-                    Button(onClick = onConfirm, enabled = confirmEnabled && !busy, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = Color.White)) {
-                        Text("确定", fontWeight = FontWeight.Bold)
+        // OTK-17：中性色卡片，关闭色调高程但保留自然阴影。
+        NeutralDialogElevation {
+            Surface(Modifier.size(width, height).testTag(tag), shape = OtakuDialogShape,
+                color = palette.container, contentColor = palette.title,
+                tonalElevation = 0.dp, shadowElevation = 6.dp) {
+                Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        IconButton(onClick = onDismiss, enabled = !busy) { Icon(Icons.Default.Close, contentDescription = "关闭") }
+                    }
+                    Column(Modifier.weight(1f).fillMaxWidth(), content = content)
+                    extraFooter?.invoke()
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = onDismiss, enabled = !busy, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.title),
+                            border = BorderStroke(1.dp, palette.border)) { Text("取消") }
+                        Button(onClick = onConfirm, enabled = confirmEnabled && !busy, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = Color.White)) {
+                            Text("确定", fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
         }
     }
 }
-
-private val presetTags = listOf("青春", "热血", "日常", "恋爱", "搞笑", "悬疑", "催泪", "冒险", "音乐", "运动")
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -81,46 +87,6 @@ internal fun AddSelectedTags(tags: List<String>, enabled: Boolean = true, onRemo
             InputChip(selected = true, onClick = { onRemove(tag) }, enabled = enabled,
                 label = { Text("$tag ×", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 colors = InputChipDefaults.inputChipColors(selectedContainerColor = scheme.primary, selectedLabelColor = scheme.onPrimary))
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun AddAnimeTagDialog(initial: List<String>, onDismiss: () -> Unit, onConfirm: (List<String>) -> Unit) {
-    var draft by rememberSaveable { mutableStateOf(ArrayList(initial)) }
-    var newTagInput by rememberSaveable { mutableStateOf("") }
-    val scheme = MaterialTheme.colorScheme
-    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-    fun add() {
-        draft = ArrayList(addCustomAnimeTag(draft, newTagInput))
-        newTagInput = ""
-    }
-    AddFormDialog("选择标签", "add_tag_dialog", onDismiss, { onConfirm(draft.toList()) }, preferredHeight = 480.dp) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("已选标签 · ${draft.size}个", style = MaterialTheme.typography.titleSmall)
-            Box(Modifier.fillMaxWidth().height(80.dp * scale).verticalScroll(rememberScrollState())) {
-                if (draft.isEmpty()) Text("暂无标签（可从预设选择或添加自定义）", style = MaterialTheme.typography.bodySmall,
-                    color = scheme.onSurfaceVariant)
-                else AddSelectedTags(draft) { draft = ArrayList(draft - it) }
-            }
-            Divider()
-            Text("预设标签", style = MaterialTheme.typography.titleSmall)
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                presetTags.forEach { tag ->
-                    // 选中不增加图标、不改字体/边距；仅颜色和 selected 语义变化。
-                    FilterChip(selected = tag in draft, onClick = { draft = ArrayList(toggleAddAnimeTag(draft, tag)) },
-                        label = { Text(tag, fontWeight = FontWeight.Medium) }, modifier = Modifier.testTag("add_preset_$tag"),
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = scheme.primary, selectedLabelColor = scheme.onPrimary))
-                }
-            }
-            Text("自定义标签", style = MaterialTheme.typography.titleSmall)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                OutlinedTextField(value = newTagInput, onValueChange = { newTagInput = it }, singleLine = true,
-                    placeholder = { Text("输入标签名称") }, modifier = Modifier.weight(1f),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { add() }))
-                TextButton(onClick = { add() }, enabled = newTagInput.isNotBlank()) { Text("＋") }
-            }
         }
     }
 }
@@ -183,8 +149,10 @@ internal fun AddAnimeSeriesDialog(initialId: String?, initialName: String,
         // 整个候选区可滚动，短横屏及 IME 下搜索框也可随内容滚动，底部保持固定。
         LazyColumn(Modifier.fillMaxSize().selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             item {
-                OutlinedTextField(value = query, onValueChange = { if (it.trim() != query.trim()) { loading = true; loadedQuery = null }; query = it }, enabled = !busy, singleLine = true,
-                    label = { Text("搜索系列") }, modifier = Modifier.fillMaxWidth().testTag("add_series_search"))
+                AddDialogSearchField(query = query,
+                    onQuery = { if (it.trim() != query.trim()) { loading = true; loadedQuery = null }; query = it },
+                    placeholder = "搜索系列", fieldTag = "add_series_search",
+                    modifier = Modifier.fillMaxWidth(), enabled = !busy)
             }
             if (selectedId != null) item {
                 Text("已选：$selectedName", style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -221,6 +189,9 @@ internal fun AddAnimeDateDialog(initial: Long?, onDismiss: () -> Unit, onConfirm
     AddFormDialog("添加时间", "add_date_dialog", onDismiss, { onConfirm(picker.selectedDateMillis) },
         confirmEnabled = picker.selectedDateMillis != null, preferredHeight = 600.dp, preferredWidth = 380.dp,
         extraFooter = { TextButton(onClick = { onConfirm(null) }) { Text("恢复当前时间") } }) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { DatePicker(state = picker) }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            // 日期选择器的内部容器同样明确使用中性色，避免外白内绿。
+            DatePicker(state = picker, colors = DatePickerDefaults.colors(containerColor = otakuDialogPalette().container))
+        }
     }
 }

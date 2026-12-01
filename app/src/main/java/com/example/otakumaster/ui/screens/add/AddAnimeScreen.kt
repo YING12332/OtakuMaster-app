@@ -49,6 +49,9 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.NavHostController
 import com.example.otakumaster.OtakuMasterApp
 import com.example.otakumaster.data.repository.AddAnimeRepository
+import com.example.otakumaster.data.repository.AnimeTagRepository
+import com.example.otakumaster.ui.theme.OtakuNeutralAlertDialog
+import com.example.otakumaster.ui.theme.otakuDialogPalette
 import com.example.otakumaster.ui.components.cover.OtakuAnimeCover
 import com.example.otakumaster.ui.components.cover.OtakuCoverFormat
 import com.example.otakumaster.ui.components.cover.OtakuCoverType
@@ -160,7 +163,8 @@ fun AddAnimeScreen(navController: NavHostController) {
     // -----------------------------
     // 自定义标签弹窗
     // -----------------------------
-    if (showAddTagDialog) AddAnimeTagDialog(draft.tags, { showAddTagDialog = false }) { tags ->
+    if (showAddTagDialog) AddAnimeTagDialog(draft.tags, onDismiss = { showAddTagDialog = false },
+        loadRows = { AnimeTagRepository(app.database).loadRows() }) { tags ->
         controller.update { it.copy(tags = tags) }; showAddTagDialog = false
     }
     // 加入系列：使用本任务的固定尺寸选择器，旧 SeriesQueryCard 调用者不变。
@@ -177,10 +181,11 @@ fun AddAnimeScreen(navController: NavHostController) {
     if (showDatePicker) AddAnimeDateDialog(draft.createdAt, { showDatePicker = false }) { date ->
         controller.update { it.copy(createdAt = date) }; showDatePicker = false
     }
-    if (discard) AlertDialog(onDismissRequest = { discard = false }, title = { Text("放弃本次添加？") },
+    if (discard) OtakuNeutralAlertDialog(onDismissRequest = { discard = false }, title = { Text("放弃本次添加？") },
         text = { Text("当前填写的内容尚未保存。") },
         confirmButton = { TextButton(onClick = { discard = false; navController.popBackStack() }) { Text("放弃") } },
-        dismissButton = { TextButton(onClick = { discard = false }) { Text("继续编辑") } })
+        dismissButton = { TextButton(onClick = { discard = false },
+            colors = ButtonDefaults.textButtonColors(contentColor = otakuDialogPalette().title)) { Text("继续编辑") } })
 }
 
 /** 正式表单与测试使用同一内容组件。双列与单列共用数据、焦点和滚动容器。

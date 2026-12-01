@@ -108,6 +108,10 @@ interface AnimeDao {
 
     @Query("SELECT COUNT(*) FROM anime WHERE isDeleted=0")
     suspend fun getAnimeCount(): Long
+    // OTK-17：只读取活动番剧的标签 JSON；每行代表一部番剧，不读取其它字段。
+    @Query("SELECT tags FROM anime WHERE isDeleted = 0")
+    suspend fun getActiveTagJsonRows(): List<String>
+
     // ---------- 首页全库统计（OTK-07 D5-A） ----------
     // 单条 SQL 同时读取三个计数，避免分次查询得到不同时间点的结果。
     // G-R1：在原有三个计数之外加入 planCount，共四个投影字段。

@@ -32,6 +32,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.ArrowBackIosNew
 import androidx.compose.material3.AlertDialog
+import com.example.otakumaster.ui.theme.OtakuNeutralAlertDialog
+import com.example.otakumaster.ui.theme.otakuDialogPalette
 import androidx.compose.material3.Divider
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -479,10 +481,10 @@ fun AnimeDetailScreen(
 /** 选择菜单不会写库；只有确认按钮才触发软删除。 */
 @Composable
 internal fun AnimeDeleteConfirmation(busy: Boolean, canConfirm: Boolean, onCancel: () -> Unit, onConfirm: () -> Unit) {
-    AlertDialog(onDismissRequest = { if (!busy) onCancel() },
+    OtakuNeutralAlertDialog(onDismissRequest = { if (!busy) onCancel() },
         title = { Text("确认删除番剧？") },
         text = { Text("确定要删除该番剧吗？\n删除后将不会在正常列表中显示。") },
-        dismissButton = { TextButton(enabled = !busy, onClick = onCancel, modifier = Modifier.testTag("edit_delete_cancel")) { Text("取消") } },
+        dismissButton = { TextButton(enabled = !busy, onClick = onCancel, modifier = Modifier.testTag("edit_delete_cancel")) { Text("取消", color = if (busy) MaterialTheme.colorScheme.onSurface.copy(alpha = .38f) else otakuDialogPalette().title) } },
         confirmButton = { TextButton(enabled = !busy && canConfirm, onClick = onConfirm, modifier = Modifier.testTag("edit_delete_confirm")) {
             Text(if (busy) "删除中…" else "确认删除", color = MaterialTheme.colorScheme.error)
         } })

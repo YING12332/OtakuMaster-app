@@ -41,8 +41,9 @@ class AddAnimeUiTest {
         var confirmed: List<String>? = null
         val visible = mutableStateOf(true)
         compose.setContent { OtakuMasterTheme {
-            if (visible.value) AddAnimeTagDialog(emptyList(), { visible.value = false }) { confirmed = it; visible.value = false }
+            if (visible.value) AddAnimeTagDialog(emptyList(), { visible.value = false }, loadRows = { emptyList() }) { confirmed = it; visible.value = false }
         } }
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("add_preset_青春").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("add_preset_青春").performScrollTo()
         val tags = listOf("青春", "热血", "日常", "恋爱")
         val before = tags.map { bounds("add_preset_$it") }
@@ -70,5 +71,39 @@ class AddAnimeUiTest {
         compose.onNodeWithText("确定").performClick()
         compose.waitUntil(5000) { selected.get() != null }
         compose.runOnIdle { assertEquals("new", selected.get()?.id) }
+    }
+
+    @Test fun seriesCapsuleClearsQueryAndRetainsSelection() {
+        val records = listOf(
+            AnimeSeriesEntity(id = "old", name = "已有系列"),
+            AnimeSeriesEntity(id = "other", name = "另一个系列")
+        )
+        val selected = java.util.concurrent.atomic.AtomicReference<AnimeSeriesEntity?>(null)
+        compose.setContent { OtakuMasterTheme {
+            AddAnimeSeriesDialog("old", "已有系列", search = { q -> records.filter { it.name.contains(q) } },
+                createSeries = { error("搜索和清空不应创建系列") },
+                activeSeries = { id -> records.firstOrNull { it.id == id } },
+                onDismiss = {}, onConfirm = { selected.set(it) })
+        } }
+        compose.waitUntil(5000) { compose.onAllNodesWithText("另一个系列").fetchSemanticsNodes().isNotEmpty() }
+        val input = compose.onNodeWithTag("add_series_search")
+        val clear = compose.onNodeWithTag("add_series_search_clear")
+        compose.onNodeWithTag("add_series_search_pill", useUnmergedTree = true).assertExists()
+        clear.assertIsNotEnabled()
+        val pillHeight = bounds("add_series_search_pill").height
+        input.performTextInput("另一个")
+        compose.waitUntil(5000) {
+            compose.onAllNodesWithText("已有系列").fetchSemanticsNodes().isEmpty() &&
+                compose.onAllNodesWithText("另一个系列").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("已选：已有系列").assertExists()
+        clear.assertIsEnabled().performClick().assertIsNotEnabled()
+        compose.waitUntil(5000) { compose.onAllNodesWithText("已有系列").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("另一个系列").assertExists()
+        compose.onNodeWithText("已选：已有系列").assertExists()
+        assertEquals(pillHeight, bounds("add_series_search_pill").height, 1f)
+        compose.onNodeWithText("确定").performClick()
+        compose.waitUntil(5000) { selected.get() != null }
+        compose.runOnIdle { assertEquals("old", selected.get()?.id) }
     }
 }

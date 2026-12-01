@@ -28,6 +28,10 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import com.example.otakumaster.OtakuMasterApp
 import com.example.otakumaster.data.repository.AddAnimeRepository
+import com.example.otakumaster.data.repository.AnimeTagRepository
+import com.example.otakumaster.ui.theme.OtakuNeutralAlertDialog
+import com.example.otakumaster.ui.theme.otakuDialogPalette
+import androidx.compose.foundation.BorderStroke
 import com.example.otakumaster.ui.navigation.AppRoute
 import com.example.otakumaster.ui.screens.add.AddAnimeForm
 import com.example.otakumaster.ui.screens.add.AddAnimeSeriesDialog
@@ -115,7 +119,8 @@ fun EditAnimeScreen(navController: NavHostController, animeId: String) {
             }
         }
     }
-    if (showTags && !ui.loading && !ui.missing) AddAnimeTagDialog(draft.tags, { showTags = false }) { tags ->
+    if (showTags && !ui.loading && !ui.missing) AddAnimeTagDialog(draft.tags, onDismiss = { showTags = false },
+        loadRows = { AnimeTagRepository(app.database).loadRows() }) { tags ->
         controller.update { it.copy(tags = tags) }; showTags = false
     }
     if (showSeries && !ui.loading && !ui.missing) AddAnimeSeriesDialog(draft.seriesId, draft.seriesName,
@@ -126,22 +131,25 @@ fun EditAnimeScreen(navController: NavHostController, animeId: String) {
         controller.update { it.copy(seriesId = series.id, seriesName = series.name) }; showSeries = false
     }
     if (discard) EditDiscardDialog(onContinue = { discard = false }, onDiscard = { discard = false; pop() })
-    if (confirmReload) AlertDialog(onDismissRequest = { confirmReload = false },
+    if (confirmReload) OtakuNeutralAlertDialog(onDismissRequest = { confirmReload = false },
         title = { Text("重新加载资料？") }, text = { Text("当前未保存的修改将被放弃，并读取数据库中的最新资料。") },
-        dismissButton = { TextButton(onClick = { confirmReload = false }) { Text("取消") } },
+        dismissButton = { TextButton(onClick = { confirmReload = false },
+            colors = ButtonDefaults.textButtonColors(contentColor = otakuDialogPalette().title)) { Text("取消") } },
         confirmButton = { TextButton(onClick = { confirmReload = false; controller.load() }) { Text("重新加载") } })
 }
 
 /** 放弃在左，继续编辑在右；返回键和点击遮罩等同继续编辑。 */
 @Composable
 internal fun EditDiscardDialog(onContinue: () -> Unit, onDiscard: () -> Unit) {
-    AlertDialog(onDismissRequest = onContinue, title = { Text("放弃本次修改？") },
+    OtakuNeutralAlertDialog(onDismissRequest = onContinue, title = { Text("放弃本次修改？") },
         text = { Text("当前修改的内容尚未保存。") },
         // 明确使用一行两个等宽操作，不依赖 AlertDialog 默认按钮的排列或换行规则。
         confirmButton = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(onClick = onDiscard, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("edit_discard"),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)) { Text("放弃") }
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = otakuDialogPalette().title),
+                    border = BorderStroke(1.dp, otakuDialogPalette().border)) { Text("放弃") }
                 Button(onClick = onContinue, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("edit_continue"),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = androidx.compose.ui.graphics.Color.White)) {
