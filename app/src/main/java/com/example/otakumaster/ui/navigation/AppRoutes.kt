@@ -6,6 +6,9 @@ sealed class AppRoute(val route: String, val label: String) {
     data object Profile : AppRoute("profile", "我的")
     data object HomeSortFilter : AppRoute("home_sort_filter", "排序与筛选")
     data object AddAnime : AppRoute("add_anime", "添加番剧")
+    data object EditAnime : AppRoute("edit_anime/{animeId}", "编辑番剧") {
+        fun create(animeId: String) = "edit_anime/${android.net.Uri.encode(animeId)}"
+    }
     data object AddSeries : AppRoute("add_series", "添加系列")
     data object SeriesDetail : AppRoute("series_detail/{seriesId}","系列详情") {
         fun create(seriesId: String) = "series_detail/$seriesId"

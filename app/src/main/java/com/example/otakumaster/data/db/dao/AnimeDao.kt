@@ -66,6 +66,23 @@ interface AnimeDao {
     @Query("UPDATE anime SET seriesId=NULL WHERE seriesId =:seriesId AND isDeleted=0")
     suspend fun softDelSeriesId(seriesId: String)
 
+    // OTK-16：资料编辑只写实际变化的字段，禁止覆盖进度、状态与扩展数据。
+    @Query("UPDATE anime SET title = :title WHERE id = :id AND isDeleted = 0")
+    suspend fun editTitle(id: String, title: String): Int
+
+    @Query("UPDATE anime SET description = :description WHERE id = :id AND isDeleted = 0")
+    suspend fun editDescription(id: String, description: String): Int
+
+    @Query("UPDATE anime SET seriesId = :seriesId WHERE id = :id AND isDeleted = 0")
+    suspend fun editSeries(id: String, seriesId: String?): Int
+
+    // 使用现有 Converters 序列化标签，沿用数据库原有 JSON 格式。
+    @Query("UPDATE anime SET tags = :tagsJson WHERE id = :id AND isDeleted = 0")
+    suspend fun editTags(id: String, tagsJson: String): Int
+
+    @Query("UPDATE anime SET isDeleted = 1, deletedAt = :now WHERE id = :id AND isDeleted = 0")
+    suspend fun deleteActive(id: String, now: Long): Int
+
     // ---------- 单条查询 ----------
 
     @Query("SELECT * FROM anime WHERE id = :id LIMIT 1")

@@ -1,6 +1,5 @@
 package com.example.otakumaster.ui.screens.add
 
-import android.annotation.SuppressLint
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -184,14 +183,16 @@ fun AddAnimeScreen(navController: NavHostController) {
         dismissButton = { TextButton(onClick = { discard = false }) { Text("继续编辑") } })
 }
 
-/** 正式表单与测试使用同一内容组件。双列与单列共用数据、焦点和滚动容器。 */
-@SuppressLint("UnusedBoxWithConstraintsScope")
+/** 正式表单与测试使用同一内容组件。双列与单列共用数据、焦点和滚动容器。
+ * OTK-16：添加和编辑复用内容组件，但各自拥有独立会话和事务；编辑仅显示四项可修改资料。
+ */
 @Composable
 internal fun AddAnimeForm(
     ui: AddAnimeUi, update: ((AddAnimeDraft) -> AddAnimeDraft) -> Unit,
     onTitle: (String) -> Unit, onPreview: () -> Unit, onRetry: () -> Unit,
     onDuplicate: (String) -> Unit, onSeries: () -> Unit, onTags: () -> Unit,
-    onDate: () -> Unit, onSave: () -> Unit, modifier: Modifier = Modifier
+    onDate: () -> Unit, onSave: () -> Unit, modifier: Modifier = Modifier,
+    editMode: Boolean = false, hasChanges: Boolean = true
 ) {
     val draft = ui.draft
     val enabled = !ui.saving && !ui.saved
@@ -215,7 +216,7 @@ internal fun AddAnimeForm(
                 }
             }
         }) {
-        // 提前获取外层容器宽度，避免嵌套布局中的隐式作用域访问冲突。
+        // F-R1：提前捕获外层约束，避免 RowScope 隐式接收者冲突。
         val availableWidth = maxWidth
         val wide = addAnimeTwoColumns(availableWidth.value, scale)
         val compact = maxHeight < 400.dp * scale
@@ -242,7 +243,7 @@ internal fun AddAnimeForm(
                         when (ui.check) {
                             TitleCheck.Checking -> Text("正在检查…", style = MaterialTheme.typography.bodySmall)
                             TitleCheck.Duplicate -> {
-                                Text("该番剧已存在，请勿重复添加。", color = MaterialTheme.colorScheme.error,
+                                Text(if (editMode) "该名称已被其他番剧使用。" else "该番剧已存在，请勿重复添加。", color = MaterialTheme.colorScheme.error,
                                     style = MaterialTheme.typography.bodySmall)
                                 TextButton(onClick = { clearTitleFocus(); ui.duplicateId?.let(onDuplicate) }, enabled = enabled) { Text("查看已有番剧") }
                             }
@@ -261,11 +262,38 @@ internal fun AddAnimeForm(
                         Text("封面预览", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                //                            Text("选择状态", style = MaterialTheme.typography.bodyLarge)
-                Text("观看状态", style = MaterialTheme.typography.titleSmall)
-                HomeStatusCapsule(selectedTab = AnimeStatusTab.entries.firstOrNull { it.name.lowercase(Locale.ROOT) == draft.status } ?: AnimeStatusTab.PLAN,
-                    onTabChange = { tab -> clearTitleFocus(); update { it.copy(status = tab.name.lowercase(Locale.ROOT)) } },
-                    includeAll = false, enabled = enabled)
+                // 编辑仅包含可编辑资料，不显示观看状态。
+                if (!editMode) {
+                    //                            Text("选择状态", style = MaterialTheme.typography.bodyLarge)
+                    Text("观看状态", style = MaterialTheme.typography.titleSmall)
+                    HomeStatusCapsule(selectedTab = AnimeStatusTab.entries.firstOrNull { it.name.lowercase(Locale.ROOT) == draft.status } ?: AnimeStatusTab.PLAN,
+                        onTabChange = { tab -> clearTitleFocus(); update { it.copy(status = tab.name.lowercase(Locale.ROOT)) } },
+                        includeAll = false, enabled = enabled)
+                }
+            }
+        }
+        val descriptionField: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("番剧简介", style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(value = draft.description, onValueChange = { v -> update { it.copy(description = v) } },
+                    placeholder = { Text("请输入番剧简介（选填）") }, minLines = 3, maxLines = 8, enabled = enabled,
+                    modifier = Modifier.fillMaxWidth().testTag("add_anime_description"))
+            }
+        }
+        val metadataFields: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // 加入系列
+                Text("所属系列", style = MaterialTheme.typography.titleSmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AddSelectionButton(draft.seriesName.ifBlank { "无系列" }, { clearTitleFocus(); focus.clearFocus(); onSeries() }, enabled, Modifier.weight(1f))
+                    OutlinedButton(onClick = { update { it.copy(seriesId = null, seriesName = "") } }, enabled = enabled && draft.seriesId != null,
+                        modifier = Modifier.heightIn(min = 48.dp)) { Text("清空") }
+                }
+                // —— 标签：放在简介上面（按你要求）—— 历史顺序；现按用户 R1 顺序放在系列之后。
+                Text("标签", style = MaterialTheme.typography.titleSmall)
+                AddSelectionButton(if (draft.tags.isEmpty()) "选择标签" else "已选择${draft.tags.size}个标签",
+                    { clearTitleFocus(); focus.clearFocus(); onTags() }, enabled)
+                AddSelectedTags(draft.tags, enabled) { tag -> update { it.copy(tags = it.tags - tag) } }
             }
         }
         val details: @Composable () -> Unit = {
@@ -282,22 +310,8 @@ internal fun AddAnimeForm(
                 }
                 AnimatedVisibility(draft.expanded, enter = expandVertically(tween(240)), exit = shrinkVertically(tween(240))) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("番剧简介", style = MaterialTheme.typography.titleSmall)
-                        OutlinedTextField(value = draft.description, onValueChange = { v -> update { it.copy(description = v) } },
-                            placeholder = { Text("请输入番剧简介（选填）") }, minLines = 3, maxLines = 8, enabled = enabled,
-                            modifier = Modifier.fillMaxWidth().testTag("add_anime_description"))
-                        // 加入系列
-                        Text("所属系列", style = MaterialTheme.typography.titleSmall)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            AddSelectionButton(draft.seriesName.ifBlank { "无系列" }, { clearTitleFocus(); focus.clearFocus(); onSeries() }, enabled, Modifier.weight(1f))
-                            OutlinedButton(onClick = { update { it.copy(seriesId = null, seriesName = "") } }, enabled = enabled && draft.seriesId != null,
-                                modifier = Modifier.heightIn(min = 48.dp)) { Text("清空") }
-                        }
-                        // —— 标签：放在简介上面（按你要求）—— 历史顺序；现按用户 R1 顺序放在系列之后。
-                        Text("标签", style = MaterialTheme.typography.titleSmall)
-                        AddSelectionButton(if (draft.tags.isEmpty()) "选择标签" else "已选择${draft.tags.size}个标签",
-                            { clearTitleFocus(); focus.clearFocus(); onTags() }, enabled)
-                        AddSelectedTags(draft.tags, enabled) { tag -> update { it.copy(tags = it.tags - tag) } }
+                        descriptionField()
+                        metadataFields()
                         // 自定义时间
                         Text("添加时间", style = MaterialTheme.typography.titleSmall)
                         AddSelectionButton(draft.createdAt?.let(::formatAddDate) ?: "当前时间", { clearTitleFocus(); focus.clearFocus(); onDate() }, enabled)
@@ -309,17 +323,24 @@ internal fun AddAnimeForm(
             Column(Modifier.weight(1f).widthIn(max = 1120.dp).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(horizontal = horizontal, vertical = if (compact) 8.dp else 16.dp)) {
                 if (wide) Row(Modifier.fillMaxWidth().testTag("add_anime_two_columns"), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    Box(Modifier.weight(1f)) { basic() }; Box(Modifier.weight(1.12f)) { details() }
-                } else Column(Modifier.fillMaxWidth().testTag("add_anime_single_column"), verticalArrangement = Arrangement.spacedBy(16.dp)) { basic(); details() }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        basic()
+                        if (editMode) descriptionField()
+                    }
+                    Box(Modifier.weight(1.12f)) { if (editMode) metadataFields() else details() }
+                } else Column(Modifier.fillMaxWidth().testTag("add_anime_single_column"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    basic()
+                    if (editMode) { descriptionField(); metadataFields() } else details()
+                }
             }
             Divider()
             Column(Modifier.widthIn(max = 1120.dp).fillMaxWidth().padding(horizontal = horizontal, vertical = if (compact) 4.dp else 10.dp),
                 horizontalAlignment = if (wide) Alignment.End else Alignment.CenterHorizontally) {
                 ui.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                Button(onClick = { focus.clearFocus(); onPreview(); onSave() }, enabled = ui.canSave,
+                Button(onClick = { focus.clearFocus(); onPreview(); onSave() }, enabled = ui.canSave && hasChanges,
                     modifier = (if (wide) Modifier.widthIn(max = 320.dp).fillMaxWidth() else Modifier.fillMaxWidth()).heightIn(min = 48.dp).testTag("add_anime_save"),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = Color.White)) {
-                    Text(if (ui.saving) "保存中…" else "保存番剧", fontWeight = FontWeight.Bold)
+                    Text(if (ui.saving) "保存中…" else if (editMode) "保存修改" else "保存番剧", fontWeight = FontWeight.Bold)
                 }
             }
         }

@@ -18,6 +18,7 @@ import com.example.otakumaster.ui.screens.home.HomeSortFilterScreen
 import com.example.otakumaster.ui.screens.profile.ProfileScreen
 import com.example.otakumaster.ui.screens.add.AddAnimeScreen
 import com.example.otakumaster.ui.screens.add.AddSeriesScreen
+import com.example.otakumaster.ui.screens.detail.EditAnimeScreen
 import com.example.otakumaster.ui.screens.detail.AnimeDetailScreen
 import com.example.otakumaster.ui.screens.detail.SeriesDetailScreen
 
@@ -37,8 +38,7 @@ fun AppNavHost(
         popEnterTransition = { otakuPopEnterTransition() }
     ) {
         // 一级页面的导航占位由 OtakuNavigationScaffold 统一测量，
-// 不再固定预留 55dp，避免底部和侧边导航出现重复留白。
-// OTK-12 R2：直接传递首页返回栈对象，避免在 Composition 中重复查找。
+        // 不再固定预留 55dp，避免底部和侧边导航出现重复留白。
         composable(AppRoute.Home.route) { homeEntry ->
             Box(
                 modifier = Modifier
@@ -69,16 +69,18 @@ fun AppNavHost(
             }
         }
 
-        // OTK-12 R2：使用当前排序筛选页面的返回栈对象作为缓存依据。
         composable(AppRoute.HomeSortFilter.route) { filterEntry ->
-            HomeSortFilterScreen(
-                navController = navController,
-                filterEntry = filterEntry
-            )
+            HomeSortFilterScreen(navController, filterEntry)
         }
 
         composable(AppRoute.AddAnime.route) {
             AddAnimeScreen(navController=navController)
+        }
+        composable(
+            route = AppRoute.EditAnime.route,
+            arguments = listOf(navArgument("animeId") { type = NavType.StringType })
+        ) { entry ->
+            EditAnimeScreen(navController, requireNotNull(entry.arguments?.getString("animeId")))
         }
         composable(AppRoute.AddSeries.route) {
             AddSeriesScreen(navController=navController)

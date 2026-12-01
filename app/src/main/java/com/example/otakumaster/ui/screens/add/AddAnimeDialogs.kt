@@ -204,7 +204,7 @@ internal fun AddAnimeSeriesDialog(initialId: String?, initialName: String,
                 }
                 if (trimmed.isNotEmpty() && loadedQuery == trimmed && list.none { it.name == trimmed }) item {
                     TextButton(onClick = { create() }, enabled = !busy) { Text("创建系列：$trimmed", maxLines = 2, overflow = TextOverflow.Ellipsis) }
-                    Text("创建的系列会立即保存；取消添加番剧不会删除系列。", style = MaterialTheme.typography.bodySmall)
+                    Text("创建的系列会立即保存；取消番剧表单不会删除系列。", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
