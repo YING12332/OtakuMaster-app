@@ -42,11 +42,5 @@ internal class AddAnimeRepository(private val db: OtakuDatabase) {
     suspend fun activeSeries(id: String): AnimeSeriesEntity? = seriesRepo.getActiveById(id)
 
     // 保留旧选择器独立持久化行为，创建与同名检查使用同一事务。
-    suspend fun createSeries(name: String): AnimeSeriesEntity? = db.withTransaction {
-        val title = name.trim()
-        require(title.isNotEmpty())
-        if (seriesRepo.existsExactName(title)) {
-            seriesRepo.searchSeriesListByName(title).firstOrNull { it.name == title }
-        } else seriesRepo.createSeries(title)
-    }
+    suspend fun createSeries(name: String): AnimeSeriesEntity? = seriesRepo.createOrGetActiveSeries(name)
 }

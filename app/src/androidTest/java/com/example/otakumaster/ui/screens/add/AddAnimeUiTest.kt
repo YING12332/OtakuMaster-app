@@ -63,9 +63,9 @@ class AddAnimeUiTest {
         compose.waitUntil(5000) { compose.onAllNodesWithText("已有系列").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("无系列").assertDoesNotExist()
         compose.onNodeWithTag("add_series_search").performTextInput("新系列")
-        compose.waitUntil(5000) { compose.onAllNodesWithText("创建系列：新系列").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(5000) { compose.onAllNodesWithText("没有匹配的系列").fetchSemanticsNodes().isNotEmpty() }
         val before = bounds("add_series_dialog").size
-        compose.onNodeWithText("创建系列：新系列").performClick()
+        compose.onNodeWithTag("add_series_create").assertIsEnabled().performClick()
         compose.waitUntil(5000) { compose.onAllNodesWithText("已选：新系列").fetchSemanticsNodes().isNotEmpty() }
         assertEquals(before, bounds("add_series_dialog").size)
         compose.onNodeWithText("确定").performClick()

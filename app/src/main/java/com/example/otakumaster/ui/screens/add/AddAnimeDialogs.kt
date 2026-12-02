@@ -2,24 +2,18 @@ package com.example.otakumaster.ui.screens.add
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -27,15 +21,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.otakumaster.data.db.entities.AnimeSeriesEntity
+import com.example.otakumaster.ui.components.SeriesSelectorDialog
 import com.example.otakumaster.ui.theme.NeutralDialogElevation
 import com.example.otakumaster.ui.theme.OtakuDialogShape
 import com.example.otakumaster.ui.theme.otakuDialogPalette
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlin.coroutines.coroutineContext
 
 /** 固定窗口尺寸，候选区独立滚动；IME 和窗口变化可重新约束，不根据结果数量测量。 */
 @Composable
@@ -92,91 +81,17 @@ internal fun AddSelectedTags(tags: List<String>, enabled: Boolean = true, onRemo
 }
 
 /** 仅添加番剧使用。旧 SeriesQueryCard 不改；OTK-18 可再统一调用者。 */
+// 上方为 OTK-15 的历史说明；OTK-18：添加、编辑及旧入口现共用 SeriesSelectorDialog。
 @Composable
 internal fun AddAnimeSeriesDialog(initialId: String?, initialName: String,
     search: suspend (String) -> List<AnimeSeriesEntity>, createSeries: suspend (String) -> AnimeSeriesEntity?,
     activeSeries: suspend (String) -> AnimeSeriesEntity?, onDismiss: () -> Unit, onConfirm: (AnimeSeriesEntity) -> Unit) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var selectedId by rememberSaveable { mutableStateOf(initialId) }
-    var selectedName by rememberSaveable { mutableStateOf(initialName) }
-    var reload by remember { mutableIntStateOf(0) }
-    var list by remember { mutableStateOf(emptyList<AnimeSeriesEntity>()) }
-    var loading by remember { mutableStateOf(true) }
-    var loadedQuery by remember { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val trimmed = query.trim()
     // 查询刷新不重置已选项，取消过期查询，确保不会显示旧结果。
-    LaunchedEffect(trimmed, reload) {
-        loading = true; error = null; list = emptyList(); loadedQuery = null
-        try {
-            val results = withContext(Dispatchers.IO) { search(trimmed) }
-            coroutineContext.ensureActive()
-            list = results; loadedQuery = trimmed
-        } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { coroutineContext.ensureActive(); error = "系列加载失败" }
-        finally { if (coroutineContext[kotlinx.coroutines.Job]?.isActive == true) loading = false }
-    }
-    fun create() {
-        if (busy || loading || trimmed.isEmpty() || loadedQuery != trimmed) return
-        busy = true; error = null
-        scope.launch {
-            try {
-                val created = withContext(Dispatchers.IO) { createSeries(trimmed) }
-                if (created != null) { selectedId = created.id; selectedName = created.name; query = ""; reload++ }
-                else error = "系列创建失败，请重试"
-            } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { error = "系列创建失败，请重试" }
-            finally { busy = false }
-        }
-    }
-    fun confirm() {
-        val id = selectedId ?: return
-        if (busy) return
-        busy = true; error = null
-        scope.launch {
-            try {
-                val current = withContext(Dispatchers.IO) { activeSeries(id) }
-                if (current != null) onConfirm(current)
-                else { selectedId = null; selectedName = ""; error = "所选系列已不存在，请重新选择" }
-            } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { error = "系列读取失败，请重试" }
-            finally { busy = false }
-        }
-    }
-    AddFormDialog("选择系列", "add_series_dialog", onDismiss, { confirm() }, confirmEnabled = selectedId != null, busy = busy) {
-        // 整个候选区可滚动，短横屏及 IME 下搜索框也可随内容滚动，底部保持固定。
-        LazyColumn(Modifier.fillMaxSize().selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            item {
-                AddDialogSearchField(query = query,
-                    onQuery = { if (it.trim() != query.trim()) { loading = true; loadedQuery = null }; query = it },
-                    placeholder = "搜索系列", fieldTag = "add_series_search",
-                    modifier = Modifier.fillMaxWidth(), enabled = !busy)
-            }
-            if (selectedId != null) item {
-                Text("已选：$selectedName", style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            if (error != null) item { TextButton(onClick = { reload++ }, enabled = !busy) { Text("$error · 重试") } }
-            if (loading || busy || loadedQuery != trimmed && error == null) item { Text("正在读取…", Modifier.padding(8.dp)) }
-            else {
-                if (list.isEmpty()) item { Text("没有匹配的系列", Modifier.padding(8.dp)) }
-                items(list, key = { it.id }) { item ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = item.id == selectedId,
-                        enabled = !busy, role = Role.RadioButton, onClick = { selectedId = item.id; selectedName = item.name })
-                        .padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(item.name, Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        RadioButton(selected = item.id == selectedId, onClick = null, enabled = !busy)
-                    }
-                    Divider()
-                }
-                if (trimmed.isNotEmpty() && loadedQuery == trimmed && list.none { it.name == trimmed }) item {
-                    TextButton(onClick = { create() }, enabled = !busy) { Text("创建系列：$trimmed", maxLines = 2, overflow = TextOverflow.Ellipsis) }
-                    Text("创建的系列会立即保存；取消番剧表单不会删除系列。", style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-    }
+    // 整个候选区可滚动，短横屏及 IME 下搜索框也可随内容滚动，底部保持固定。
+    // 兼容原回调：只以空关键词加载全库快照，不再按输入逐次查询数据库。
+    SeriesSelectorDialog(initialId, initialName, loadSeries = { search("") },
+        createSeries = createSeries, activeSeries = activeSeries, onDismiss = onDismiss,
+        onConfirm = { series -> if (series != null) onConfirm(series) })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

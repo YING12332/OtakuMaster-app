@@ -6,11 +6,15 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.ripple.LocalRippleTheme
+import androidx.compose.material.ripple.RippleAlpha
+import androidx.compose.material.ripple.RippleTheme
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -24,6 +28,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+
+// 适配项目现有 Material3 1.2.x 的 Chip 内置 ripple；只用于标签弹窗中的标签项。
+// 保留原生 Chip 的尺寸、语义、触区与选中颜色，不修改全局主题。
+private object TagSelectionNoRippleTheme : RippleTheme {
+    @Composable
+    override fun defaultColor(): Color = Color.Transparent
+
+    @Composable
+    override fun rippleAlpha(): RippleAlpha = RippleAlpha(0f, 0f, 0f, 0f)
+}
 
 private data class SessionCatalog(val base: AnimeTagCatalog, val sessionTags: List<String>, val catalog: AnimeTagCatalog)
 private data class CatalogSearch(val catalog: AnimeTagCatalog, val query: String, val results: TagSearchResults)
@@ -172,7 +186,9 @@ private fun TagSelectedArea(draft: List<String>, modifier: Modifier, onRemove: (
         Text("已选标签 · ${draft.size}个", style = MaterialTheme.typography.titleSmall)
         Box(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).testTag("add_tag_selected")) {
             if (draft.isEmpty()) Text("尚未选择", color = otakuDialogPalette().secondary, style = MaterialTheme.typography.bodySmall)
-            else AddSelectedTags(draft, onRemove = onRemove)
+            else CompositionLocalProvider(LocalRippleTheme provides TagSelectionNoRippleTheme) {
+                AddSelectedTags(draft, onRemove = onRemove)
+            }
         }
     }
 }
@@ -196,11 +212,13 @@ private fun TagCandidateArea(query: String, results: TagSearchResults?, failed: 
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     results.names.forEach { tag ->
                         // 选中不增加图标、不改字体/边距；仅颜色和 selected 语义变化。
-                        FilterChip(selected = tag in draft, onClick = { onToggle(tag) },
-                            label = { Text(tag, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            modifier = Modifier.testTag("add_preset_$tag"),
-                            colors = FilterChipDefaults.filterChipColors(containerColor = palette.container, labelColor = palette.title,
-                                selectedContainerColor = scheme.primary, selectedLabelColor = scheme.onPrimary))
+                        CompositionLocalProvider(LocalRippleTheme provides TagSelectionNoRippleTheme) {
+                            FilterChip(selected = tag in draft, onClick = { onToggle(tag) },
+                                label = { Text(tag, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                modifier = Modifier.testTag("add_preset_$tag"),
+                                colors = FilterChipDefaults.filterChipColors(containerColor = palette.container, labelColor = palette.title,
+                                    selectedContainerColor = scheme.primary, selectedLabelColor = scheme.onPrimary))
+                        }
                     }
                 }
             }

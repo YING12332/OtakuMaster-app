@@ -1,5 +1,6 @@
 package com.example.otakumaster.data.repository
 
+import androidx.room.withTransaction
 import com.example.otakumaster.core.IdGenerator
 import com.example.otakumaster.data.db.OtakuDatabase
 import com.example.otakumaster.data.db.entities.AnimeSeriesEntity
@@ -40,6 +41,17 @@ class AnimeSeriesRepository(private val db: OtakuDatabase) {
         )
         dao.insert(series)
         return series
+    }
+
+    /**
+     * OTK-18：选择器的独立持久化入口。精确查重与插入在同一 Room 事务。
+     * 若快照加载后其它入口已经创建同名系列，返回该活动记录而不重复插入。
+     * 保留原 createSeries 的调用契约；备份及其它旧调用者不受影响。
+     */
+    suspend fun createOrGetActiveSeries(rawName: String): AnimeSeriesEntity = db.withTransaction {
+        val name = rawName.trim()
+        require(name.isNotEmpty())
+        dao.findActiveByExactName(name) ?: createSeries(name)
     }
 
     suspend fun updateSeries(series: AnimeSeriesEntity) = dao.update(series) // 更新整行（改名等）

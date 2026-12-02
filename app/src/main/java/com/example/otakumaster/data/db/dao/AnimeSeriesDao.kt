@@ -48,6 +48,10 @@ interface AnimeSeriesDao {
     @Query("SELECT COUNT(1) FROM anime_series WHERE isDeleted = 0 AND name = :name")
     suspend fun countByExactNameActive(name: String): Int // 系列名完全重复检查（未来创建系列时可用）
 
+    // OTK-18：精确名称查询，历史同名记录按稳定 ID 取一条；不使用 LIKE 通配符。
+    @Query("SELECT * FROM anime_series WHERE isDeleted = 0 AND name = :name ORDER BY id ASC LIMIT 1")
+    suspend fun findActiveByExactName(name: String): AnimeSeriesEntity?
+
     @Query("SELECT COUNT(*) FROM anime_series WHERE isDeleted=0")
     suspend fun getAnimeSeriesCount(): Long
 
