@@ -550,7 +550,7 @@ fun HomeSearchRow(
 
                         Text(
 
-                            text = "添加系列",
+                            text = "管理系列",
 
                             style =
                                 MaterialTheme

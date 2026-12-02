@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
@@ -55,6 +54,8 @@ import com.example.otakumaster.data.db.entities.AnimeEntity
 import com.example.otakumaster.data.db.entities.AnimeSeriesEntity
 import com.example.otakumaster.data.db.entities.AnimeTextEntryEntity
 import com.example.otakumaster.ui.navigation.AppRoute
+import com.example.otakumaster.ui.screens.add.SeriesManageRenameDialog
+import com.example.otakumaster.ui.screens.add.SeriesManageDeleteDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -88,8 +89,6 @@ fun SeriesDetailScreen(
     var seriesTextList by remember{mutableStateOf<List<AnimeTextEntryEntity>>(emptyList())}
 
     var showEditDialog by remember { mutableStateOf(false) }
-    var nameInput by remember { mutableStateOf("") }
-    var nameError by remember { mutableStateOf<String?>(null) }
     var isSavingName by remember { mutableStateOf(false) }
 
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -110,7 +109,6 @@ fun SeriesDetailScreen(
         try {
             val s = withContext(Dispatchers.IO) { seriesRepo.getActiveById(seriesId) }
             series = s
-            nameInput = s?.name.orEmpty()
 
             animeList = withContext(Dispatchers.IO) { animeRepo.listBySeriesId(seriesId) }
 
@@ -162,11 +160,7 @@ fun SeriesDetailScreen(
                     
                     TextButton(
                         enabled = !isLoading && !isSavingName && !isDeleting && series != null,
-                        onClick = {
-                            showEditDialog = true
-                            nameError = null
-                            nameInput = series?.name.orEmpty()
-                        }
+                        onClick = { showEditDialog = true }
                     ) { Text("编辑") }
                 },
                 windowInsets = WindowInsets(0)
@@ -316,65 +310,20 @@ fun SeriesDetailScreen(
     }
 
     // ===== 编辑系列名称弹窗 =====
-    if (showEditDialog) {
-        AlertDialog(
-            onDismissRequest = { if (!isSavingName) showEditDialog = false },
-            title = { Text("修改系列名称") },
-            text = {
-                OutlinedTextField(
-                    value = nameInput,
-                    onValueChange = {
-                        nameInput = it
-                        if (nameError != null) nameError = null
-                    },
-                    singleLine = true,
-                    label = { Text("系列名称") },
-                    isError = nameError != null,
-                    supportingText = {
-                        if (nameError != null) {
-                            Text(nameError!!, color = MaterialTheme.colorScheme.error)
-                        } else {
-                            Text("修改后将同步到首页折叠系列卡片名称")
-                        }
-                    },
-                    enabled = !isSavingName,
-                    modifier = Modifier.fillMaxWidth()
-                )
+    // OTK-19：复用管理页的胶囊输入框、精确查重及安全改名事务。
+    val currentSeries = series
+    if (showEditDialog && currentSeries != null) {
+        SeriesManageRenameDialog(
+            repo = seriesRepo,
+            id = seriesId,
+            initialName = currentSeries.name,
+            onDismiss = { showEditDialog = false },
+            onSaved = { newName ->
+                series = series?.copy(name = newName)
+                showEditDialog = false
+                toast("已保存")
             },
-            confirmButton = {
-                TextButton(
-                    enabled = !isSavingName && nameInput.trim().isNotEmpty(),
-                    onClick = {
-                        val newName = nameInput.trim()
-                        if (newName.isEmpty()) {
-                            nameError = "系列名不能为空"
-                            toast("请先填写系列名")
-                            return@TextButton
-                        }
-                        isSavingName = true
-                        scope.launch {
-                            try {
-                                withContext(Dispatchers.IO) {
-                                    seriesRepo.renameSeries(seriesId, newName)
-                                }
-                                series = series?.copy(name = newName)
-                                showEditDialog = false
-                                toast("已保存")
-                            } catch (e: Exception) {
-                                toast("保存失败：${e.message ?: "未知错误"}")
-                            } finally {
-                                isSavingName = false
-                            }
-                        }
-                    }
-                ) { Text(if (isSavingName) "保存中…" else "保存") }
-            },
-            dismissButton = {
-                TextButton(
-                    enabled = !isSavingName,
-                    onClick = { showEditDialog = false }
-                ) { Text("取消") }
-            }
+            onBusyChanged = { isSavingName = it }
         )
     }
 
@@ -470,41 +419,19 @@ fun SeriesDetailScreen(
     }
 
     // ===== 删除确认弹窗 =====
-    if (showDeleteDialog) {
-        AlertDialog(
-            onDismissRequest = { if (!isDeleting) showDeleteDialog = false },
-            title = { Text("删除系列") },
-            text = { Text("确定要删除该系列吗？\n系列中的番剧不会被删除。") },
-            confirmButton = {
-                TextButton(
-                    enabled = !isDeleting,
-                    onClick = {
-                        isDeleting = true
-                        scope.launch {
-                            try {
-                                withContext(Dispatchers.IO) {
-                                    animeRepo.softDelSeriesId(seriesId)
-                                    seriesRepo.softDeleteSeries(seriesId)
-                                }
-                                toast("已删除")
-                                showDeleteDialog = false
-                                navController.popBackStack()
-                            } catch (e: Exception) {
-                                toast("删除失败：${e.message ?: "未知错误"}")
-                                isDeleting = false
-                            }
-                        }
-                    }
-                ) {
-                    Text(if (isDeleting) "删除中…" else "确认删除", color = MaterialTheme.colorScheme.error)
-                }
+    // OTK-19：统一删除事务与全成员解除关联，默认不勾选同步删除番剧。
+    if (showDeleteDialog && currentSeries != null) {
+        SeriesManageDeleteDialog(
+            repo = seriesRepo,
+            id = seriesId,
+            initialName = currentSeries.name,
+            onDismiss = { showDeleteDialog = false },
+            onDeleted = { _ ->
+                toast("已删除")
+                showDeleteDialog = false
+                navController.popBackStack()
             },
-            dismissButton = {
-                TextButton(
-                    enabled = !isDeleting,
-                    onClick = { showDeleteDialog = false }
-                ) { Text("取消") }
-            }
+            onBusyChanged = { isDeleting = it }
         )
     }
 }

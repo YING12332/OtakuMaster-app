@@ -66,6 +66,17 @@ interface AnimeDao {
     @Query("UPDATE anime SET seriesId=NULL WHERE seriesId =:seriesId AND isDeleted=0")
     suspend fun softDelSeriesId(seriesId: String)
 
+    // OTK-19：删除系列时，仅软删除活动成员；此前的删除时间保持不变。
+    @Query("UPDATE anime SET isDeleted = 1, deletedAt = :now WHERE seriesId = :seriesId AND isDeleted = 0")
+    suspend fun deleteActiveSeriesMembers(seriesId: String, now: Long): Int
+
+    // 解除全部关联，包括此前已经软删除的番剧；恢复时仍为无系列。
+    @Query("UPDATE anime SET seriesId = NULL WHERE seriesId = :seriesId")
+    suspend fun detachAllSeriesMembers(seriesId: String): Int
+
+    @Query("SELECT id FROM anime WHERE seriesId = :seriesId AND isDeleted = 0 ORDER BY id ASC")
+    suspend fun activeSeriesMemberIds(seriesId: String): List<String>
+
     // OTK-16：资料编辑只写实际变化的字段，禁止覆盖进度、状态与扩展数据。
     @Query("UPDATE anime SET title = :title WHERE id = :id AND isDeleted = 0")
     suspend fun editTitle(id: String, title: String): Int

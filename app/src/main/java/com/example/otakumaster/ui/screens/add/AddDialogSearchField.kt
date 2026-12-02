@@ -33,7 +33,9 @@ internal fun AddDialogSearchField(
     fieldTag: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    keyboardActions: KeyboardActions = KeyboardActions()
+    keyboardActions: KeyboardActions = KeyboardActions(),
+    showSearchIcon: Boolean = true,
+    clearDescription: String = "清空搜索"
 ) {
     val palette = otakuDialogPalette()
     val primary = MaterialTheme.colorScheme.primary
@@ -42,8 +44,10 @@ internal fun AddDialogSearchField(
         Box(Modifier.matchParentSize().padding(vertical = 4.dp).background(palette.input, CircleShape)
             .border(1.dp, if (focused && enabled) primary else palette.border, CircleShape).testTag("${fieldTag}_pill"))
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp), tint = palette.secondary)
-            Spacer(Modifier.width(6.dp))
+            if (showSearchIcon) {
+                Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp), tint = palette.secondary)
+                Spacer(Modifier.width(6.dp))
+            }
             BasicTextField(value = query, onValueChange = { onQuery(it.replace('\n', ' ').replace('\r', ' ')) }, singleLine = true, enabled = enabled,
                 modifier = Modifier.weight(1f).testTag(fieldTag).onFocusChanged { focused = it.isFocused }.padding(vertical = 8.dp)
                     .semantics { contentDescription = placeholder },
@@ -54,7 +58,7 @@ internal fun AddDialogSearchField(
                     style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis); inner() } })
             IconButton(onClick = { onQuery("") }, enabled = enabled && query.isNotEmpty(),
                 modifier = Modifier.size(48.dp).testTag("${fieldTag}_clear")) {
-                if (query.isNotEmpty()) Icon(Icons.Default.Close, contentDescription = "清空搜索", modifier = Modifier.size(18.dp), tint = palette.secondary)
+                if (query.isNotEmpty()) Icon(Icons.Default.Close, contentDescription = clearDescription, modifier = Modifier.size(18.dp), tint = palette.secondary)
             }
         }
     }
