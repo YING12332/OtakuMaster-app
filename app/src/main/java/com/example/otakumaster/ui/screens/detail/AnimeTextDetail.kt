@@ -2,6 +2,8 @@ package com.example.otakumaster.ui.screens.detail
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,17 +12,24 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.otakumaster.data.db.entities.AnimeTextEntryEntity
-import com.example.otakumaster.ui.theme.OtakuNeutralAlertDialog
 import com.example.otakumaster.utils.CopyToClipboard.copyTextToClipboard
 import com.example.otakumaster.utils.TimeUtils.formatDate
+import kotlin.math.roundToInt
 
 /** OTK-20：痕迹区由详情的 LazyColumn 管理（宽屏独立列表），数据与弹窗草稿由详情会话持有。 */
 @OptIn(ExperimentalLayoutApi::class)
@@ -51,13 +60,39 @@ internal fun AnimeTraceCard(item: AnimeTextEntryEntity, source: String, enabled:
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     var menu by remember(item.id) { mutableStateOf(false) }
+    var touchOrigin by remember(item.id) { mutableStateOf<Offset?>(null) }
+    var cardSize by remember(item.id) { mutableStateOf(IntSize.Zero) }
+    var menuAnchor by remember(item.id) { mutableStateOf(IntOffset.Zero) }
+    fun openMenu() {
+        if (!enabled) return
+        // 触摸长按取真实按下点；TalkBack/键盘等无指针操作以卡片中心为备用锚点。
+        val point = touchOrigin ?: Offset(cardSize.width / 2f, cardSize.height / 2f)
+        menuAnchor = IntOffset(point.x.roundToInt().coerceIn(0, (cardSize.width - 1).coerceAtLeast(0)),
+            point.y.roundToInt().coerceIn(0, (cardSize.height - 1).coerceAtLeast(0)))
+        menu = true
+    }
     val copy = { copyTextToClipboard(context, if (source.isNotBlank()) "${item.content}   ——$source" else item.content) }
-    // 恢复旧痕迹卡片：原 Card 形状、surface、20/10dp 内边距、18sp 正文/来源和 12sp 时间。
+    // 恢复旧痕迹卡片：原 Card 形状、surface、20/10dp 内边距、正文 16sp、来源 14sp、时间 12sp。
     // 单击复制原格式，长按才弹出编辑/删除菜单；无显式更多按钮或水波纹。
-    Box {
+    Box(contentAlignment = AbsoluteAlignment.TopLeft) {
         Card(modifier = Modifier.fillMaxWidth().testTag("detail_trace_card_${item.id}")
+            .onSizeChanged { cardSize = it }
+            // 只观察 Initial 阶段的触摸，不消费事件；原 combinedClickable 继续负责长按、单击及无障碍语义。
+            .pointerInput(item.id) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    touchOrigin = down.position
+                    try {
+                        do {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                        } while (event.changes.any { it.pressed })
+                    } finally {
+                        touchOrigin = null
+                    }
+                }
+            }
             .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
-                onClick = { copy() }, onLongClick = { if (enabled) menu = true }),
+                onClick = { copy() }, onLongClick = { openMenu() }),
             colors = CardDefaults.cardColors(containerColor = scheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 10.dp, start = 20.dp, end = 20.dp)) {
                 Text(item.content, fontSize = 16.sp)
@@ -69,13 +104,18 @@ internal fun AnimeTraceCard(item: AnimeTextEntryEntity, source: String, enabled:
                     fontSize = 12.sp, color = scheme.onSurfaceVariant)
             }
         }
-        DetailDropdownMenu(expanded = menu && enabled, onDismissRequest = { menu = false }, modifier = Modifier.width(88.dp)) {
-            DropdownMenuItem(text = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text("编辑", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            } }, contentPadding = PaddingValues(horizontal = 4.dp), onClick = { menu = false; onEdit() })
-            DropdownMenuItem(text = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text("删除", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            } }, contentPadding = PaddingValues(horizontal = 4.dp), onClick = { menu = false; onDelete() })
+        // 用 1dp 锚点承载原中性色 DropdownMenu，坐标为卡片局部像素，不受 RTL 或双栏滚动偏移影响。
+        // Material3 菜单继续负责窗口边缘定位、返回键和点击外部关闭。
+        Box(Modifier.absoluteOffset { menuAnchor }.size(1.dp)
+            .testTag("detail_trace_anchor_${item.id}")) {
+            DetailDropdownMenu(expanded = menu && enabled, onDismissRequest = { menu = false }, modifier = Modifier.width(88.dp)) {
+                DropdownMenuItem(text = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text("编辑", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                } }, contentPadding = PaddingValues(horizontal = 4.dp), onClick = { menu = false; onEdit() })
+                DropdownMenuItem(text = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text("删除", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                } }, contentPadding = PaddingValues(horizontal = 4.dp), onClick = { menu = false; onDelete() })
+            }
         }
     }
     LaunchedEffect(enabled) { if (!enabled) menu = false }
@@ -86,27 +126,13 @@ internal fun AnimeTraceCard(item: AnimeTextEntryEntity, source: String, enabled:
 internal fun AnimeTraceDialogs(session: AnimeDetailSession, onSave: () -> Unit, onDelete: () -> Unit) {
     val draft = session.traceDraft
     if (draft != null) {
-        val adding = draft.original == null
-        val title = if (adding) "添加痕迹" else "编辑痕迹"
-        OtakuNeutralAlertDialog(onDismissRequest = session::closeTrace,
-            title = { Text(title) }, text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = draft.text, onValueChange = session::updateTrace, label = { Text(title) },
-                        enabled = !session.busy, modifier = Modifier.fillMaxWidth().testTag("detail_trace_input"),
-                        minLines = 3, maxLines = 8)
-                    if (session.error != null) Text("资料刷新失败，请关闭弹窗后重试。", color = MaterialTheme.colorScheme.error)
-                }
-            }, confirmButton = {
-                TextButton(onClick = onSave, enabled = session.canAct && draft.text.isNotBlank()) {
-                    Text(if (session.busy) "保存中…" else if (adding) "添加" else "保存", color = if (session.canAct && draft.text.isNotBlank()) detailPrimaryForeground() else LocalContentColor.current)
-                }
-            }, dismissButton = { TextButton(onClick = session::closeTrace, enabled = !session.busy) { Text("取消") } })
+        AnimeTraceEditor(draft = draft, busy = session.busy, canAct = session.canAct,
+            refreshFailed = session.error != null, onText = session::updateTrace,
+            onToggleFullscreen = session::toggleTraceFullscreen, onDismiss = session::dismissTraceEditor,
+            onCancel = session::closeTrace, onSave = onSave)
     }
     if (session.traceToDelete != null) {
-        OtakuNeutralAlertDialog(onDismissRequest = session::closeTraceDelete, title = { Text("删除痕迹？") },
-            text = { Text("是否删除？删除后将不再显示此条痕迹。") },
-            confirmButton = { TextButton(onClick = onDelete, enabled = session.canAct) {
-                Text(if (session.busy) "删除中…" else "确定", color = MaterialTheme.colorScheme.error)
-            } }, dismissButton = { TextButton(onClick = session::closeTraceDelete, enabled = !session.busy) { Text("取消") } })
+        DetailDeleteConfirmation(subject = "痕迹", tagPrefix = "detail_trace_delete", busy = session.busy,
+            canConfirm = session.canAct, onCancel = session::closeTraceDelete, onConfirm = onDelete)
     }
 }

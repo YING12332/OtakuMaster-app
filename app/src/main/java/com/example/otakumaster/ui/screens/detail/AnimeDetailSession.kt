@@ -24,7 +24,15 @@ internal data class AnimeDetailSnapshot(
     val sourceTitle: String get() = series?.name?.takeIf { it.isNotBlank() } ?: anime.title
 }
 
-internal data class AnimeTraceDraft(val original: AnimeTextEntryEntity? = null, val text: String = "")
+internal data class AnimeTraceDraft(
+    val original: AnimeTextEntryEntity? = null,
+    val text: String = "",
+    val fullscreen: Boolean = false
+) {
+    // 与实际写入规则一致：首尾空白不构成内容变化，未修改不更新编辑时间。
+    val canSave: Boolean get() = text.trim().isNotEmpty() &&
+        (original == null || text.trim() != original.content.trim())
+}
 
 /**
  * 每个详情返回栈拥有自己的会话；从编辑/系列详情返回时复用已加载的快照。
@@ -148,14 +156,21 @@ internal class AnimeDetailSession : ViewModel() {
         if (canAct) traceDraft = AnimeTraceDraft(item, item?.content.orEmpty())
     }
     fun updateTrace(text: String) { if (!busy) traceDraft = traceDraft?.copy(text = text) }
+    fun toggleTraceFullscreen() {
+        if (!busy) traceDraft = traceDraft?.let { it.copy(fullscreen = !it.fullscreen) }
+    }
     fun closeTrace() { if (!busy) traceDraft = null }
+    fun dismissTraceEditor() {
+        if (busy) return
+        if (traceDraft?.fullscreen == true) toggleTraceFullscreen() else closeTrace()
+    }
     fun askDeleteTrace(item: AnimeTextEntryEntity) { if (canAct) traceToDelete = item }
     fun closeTraceDelete() { if (!busy) traceToDelete = null }
 
     fun saveTrace(app: OtakuMasterApp, id: String) {
         val draft = traceDraft ?: return
+        if (!draft.canSave) return
         val text = draft.text.trim()
-        if (text.isEmpty()) return
         mutate(app, id, "保存失败", work = { db ->
             db.withTransaction {
                 check(db.animeDao().getActiveById(id) != null) { "番剧已删除或不存在" }
