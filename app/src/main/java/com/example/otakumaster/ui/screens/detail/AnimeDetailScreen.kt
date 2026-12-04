@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,10 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -51,7 +47,6 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import com.example.otakumaster.OtakuMasterApp
 import com.example.otakumaster.data.db.entities.AnimeEntity
-import com.example.otakumaster.data.db.entities.AnimeStatusEventEntity
 import com.example.otakumaster.data.db.entities.AnimeTextEntryEntity
 import com.example.otakumaster.ui.components.chip.OtakuTagChip
 import com.example.otakumaster.ui.components.SeriesSelectorDialog
@@ -68,9 +63,6 @@ import com.example.otakumaster.ui.theme.OtakuMotion
 import com.example.otakumaster.ui.theme.isOtakuInDarkTheme
 import com.example.otakumaster.utils.CopyToClipboard.copyTextToClipboard
 import com.example.otakumaster.utils.TimeUtils.formatDate
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /** AnimeDetailScreen：番剧详情页。OTK-20 按文字档案、详细信息及痕迹重组。 */
@@ -200,7 +192,9 @@ fun AnimeDetailScreen(navController: NavHostController, animeId: String) {
             onCancel = { if (!session.busy) showDeleteDialog = false },
             onConfirm = { session.deleteAnime(app, animeId) })
     }
-    if (showTraceCard && session.snapshot != null && !session.deleted) AnimeDetailHistory(app, animeId) { showTraceCard = false }
+    if (showTraceCard && session.snapshot != null && !session.deleted) {
+        AnimeTimelineDialog(app, animeId, resumed) { showTraceCard = false }
+    }
     AnimeTraceDialogs(session, onSave = { session.saveTrace(app, animeId) }, onDelete = { session.deleteTrace(app, animeId) })
 }
 
@@ -410,108 +404,16 @@ internal fun DetailInformation(a: AnimeEntity, expanded: Boolean, onToggle: () -
     }
 }
 
+// OTK-24/25：状态历史时间轴已迁至 AnimeTimelineDialog.kt；保留原设计说明：
 // ---------- 状态历史时间轴（最新记录在最上方） ----------
-@Composable
-private fun AnimeDetailHistory(app: OtakuMasterApp, animeId: String, onDismiss: () -> Unit) {
-        // 状态限定在弹窗内，每次重新打开都会查询，避免展示上次的旧记录。
-        var events by remember(animeId) { mutableStateOf(emptyList<AnimeStatusEventEntity>()) }
-        var traceLoading by remember(animeId) { mutableStateOf(true) }
-        var traceError by remember(animeId) { mutableStateOf<String?>(null) }
-        var retryCount by remember(animeId) { mutableStateOf(0) }
-        val latestColor = MaterialTheme.colorScheme.primary
-        val nodeColor = MaterialTheme.colorScheme.outline
-        val lineColor = MaterialTheme.colorScheme.outlineVariant
-
-        LaunchedEffect(animeId, retryCount) {
-            traceLoading = true
-            traceError = null
-            try {
-                // 仓库已按 changedAt 倒序返回，不去重、不截断历史记录。
-                events = withContext(Dispatchers.IO) {
-                    app.animeStatusEventRepository.timelineDesc(animeId)
-                }
-            } catch (e: CancellationException) {
-                // 关闭弹窗或切换番剧时正常取消，不当作加载失败。
-                throw e
-            } catch (e: Exception) {
-                traceError = "加载状态历史失败，请重试"
-            } finally {
-                traceLoading = false
-            }
-        }
-
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            // 固定宽度，避免加载提示和时间轴列表的宽度不同。
-            modifier = Modifier.width(320.dp),
-            title = { Text("状态历史") },
-            text = {
-                // 所有状态共用固定高度；窄屏或横屏时仍遵守父布局约束。
-                Box(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp).height((LocalConfiguration.current.screenHeightDp * .48f).dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    when {
-                        traceLoading -> Text("正在加载状态历史…")
-                        traceError != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(traceError.orEmpty(), color = MaterialTheme.colorScheme.error)
-                            TextButton(onClick = { retryCount++ }) { Text("重试") }
-                        }
-                        events.isEmpty() -> Text("暂无状态变化记录")
-                        else -> LazyColumn(
-                            // 列表填满预留区域，记录增多时只滚动，不改变弹窗大小。
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                        itemsIndexed(events, key = { _, event -> event.id }) { index, event ->
-                            val isLatest = index == 0
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .drawBehind {
-                                        // 竖线连接各节点，首尾收口；节点高度随文字区域自适应。
-                                        val x = 6.dp.toPx()
-                                        val y = 10.dp.toPx()
-                                        val startY = if (isLatest) y else 0f
-                                        val endY = if (index == events.lastIndex) y else size.height
-                                        if (endY > startY) {
-                                            drawLine(
-                                                color = lineColor,
-                                                start = Offset(x, startY),
-                                                end = Offset(x, endY),
-                                                strokeWidth = 2.dp.toPx()
-                                            )
-                                        }
-                                        drawCircle(
-                                            color = if (isLatest) latestColor else nodeColor,
-                                            radius = 4.dp.toPx(),
-                                            center = Offset(x, y)
-                                        )
-                                    }
-                                    .padding(start = 24.dp, bottom = 20.dp)
-                            ) {
-                                Text(
-                                    text = event.status.toDetailZhStatus() + if (isLatest) "（最新）" else "",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = if (isLatest) latestColor else MaterialTheme.colorScheme.onSurface
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = formatDate(event.changedAt),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                // 原关闭按钮曾被注释；现在提供显式关闭入口。
-                TextButton(onClick = onDismiss) { Text("关闭") }
-            }
-        )
-}
+// 状态限定在弹窗内，每次重新打开都会查询，避免展示上次的旧记录。
+// 仓库已按 changedAt 倒序返回，不去重、不截断历史记录。
+// 关闭弹窗或切换番剧时正常取消，不当作加载失败。
+// 固定宽度，避免加载提示和时间轴列表的宽度不同。
+// 所有状态共用固定高度；窄屏或横屏时仍遵守父布局约束。
+// 列表填满预留区域，记录增多时只滚动，不改变弹窗大小。
+// 竖线连接各节点，首尾收口；节点高度随文字区域自适应。
+// 历史实现：原关闭按钮曾被注释；之后提供显式关闭入口。OTK-24/25 R1 仅保留右上角关闭。
 
 /** 选择菜单不会写库；只有确认按钮才触发软删除。 */
 @Composable
