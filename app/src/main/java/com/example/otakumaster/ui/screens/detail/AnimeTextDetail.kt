@@ -60,9 +60,9 @@ internal fun AnimeTraceCard(item: AnimeTextEntryEntity, source: String, enabled:
                 onClick = { copy() }, onLongClick = { if (enabled) menu = true }),
             colors = CardDefaults.cardColors(containerColor = scheme.surface)) {
             Column(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 10.dp, start = 20.dp, end = 20.dp)) {
-                Text(item.content, fontSize = 18.sp)
+                Text(item.content, fontSize = 16.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    if (source.isNotBlank()) Text("——$source", fontSize = 18.sp)
+                    if (source.isNotBlank()) Text("——$source", fontSize = 14.sp)
                 }
                 // 实际数据库没有痕迹类型字段；只展示真实时间与编辑标记，不虚构观看记录类型。
                 Text((if (item.isEdited == 1) "编辑于" else "") + formatDate(item.timeAt),
