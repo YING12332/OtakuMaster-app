@@ -1,5 +1,6 @@
 package com.example.otakumaster.ui.screens.add
 
+import android.annotation.SuppressLint
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -191,6 +192,7 @@ fun AddAnimeScreen(navController: NavHostController) {
 /** 正式表单与测试使用同一内容组件。双列与单列共用数据、焦点和滚动容器。
  * OTK-16：添加和编辑复用内容组件，但各自拥有独立会话和事务；编辑仅显示四项可修改资料。
  */
+@SuppressLint("UnusedBoxWithConstraintsScope")
 @Composable
 internal fun AddAnimeForm(
     ui: AddAnimeUi, update: ((AddAnimeDraft) -> AddAnimeDraft) -> Unit,
@@ -231,6 +233,16 @@ internal fun AddAnimeForm(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.Top) {
+                    val coverWidth = (availableWidth * (if (wide) .12f else .26f)).coerceIn(72.dp, 112.dp)
+                    Column(Modifier.width(coverWidth), horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (draft.previewTitle.isBlank()) Surface(Modifier.fillMaxWidth().aspectRatio(.75f).testTag("add_cover_empty"),
+                            shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                            Box(contentAlignment = Alignment.Center) { Text("◇", style = MaterialTheme.typography.headlineMedium) }
+                        } else OtakuAnimeCover(title = draft.previewTitle, stableKey = draft.id,
+                            format = OtakuCoverFormat.Portrait, coverType = OtakuCoverType.Anime,
+                            modifier = Modifier.fillMaxWidth().testTag("add_cover_preview"), shape = RoundedCornerShape(12.dp))
+                        Text("封面预览", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("番剧名称 *", style = MaterialTheme.typography.titleSmall)
                         // 用户一改标题，就先清掉错误提示（体验更像主流 App）；过期检查由控制器丢弃。
@@ -255,16 +267,6 @@ internal fun AddAnimeForm(
                             TitleCheck.Failed -> TextButton(onClick = onRetry) { Text("检查失败，重试", color = MaterialTheme.colorScheme.error) }
                             else -> Unit
                         }
-                    }
-                    val coverWidth = (availableWidth * (if (wide) .12f else .26f)).coerceIn(72.dp, 112.dp)
-                    Column(Modifier.width(coverWidth), horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (draft.previewTitle.isBlank()) Surface(Modifier.fillMaxWidth().aspectRatio(.75f).testTag("add_cover_empty"),
-                            shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                            Box(contentAlignment = Alignment.Center) { Text("◇", style = MaterialTheme.typography.headlineMedium) }
-                        } else OtakuAnimeCover(title = draft.previewTitle, stableKey = draft.id,
-                            format = OtakuCoverFormat.Portrait, coverType = OtakuCoverType.Anime,
-                            modifier = Modifier.fillMaxWidth().testTag("add_cover_preview"), shape = RoundedCornerShape(12.dp))
-                        Text("封面预览", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 // 编辑仅包含可编辑资料，不显示观看状态。

@@ -50,7 +50,10 @@ enum class OtakuCoverFormat(
      */
     Square(
         aspectRatio = 1f
-    )
+    ),
+
+    /** 番剧详情页：独立的 2:3 海报比例，不改变首页及表单封面。 */
+    DetailPortrait(aspectRatio = 2f / 3f)
 }
 
 /**

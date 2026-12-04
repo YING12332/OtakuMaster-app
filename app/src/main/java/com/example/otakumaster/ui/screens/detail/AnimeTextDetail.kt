@@ -1,324 +1,112 @@
 package com.example.otakumaster.ui.screens.detail
 
-import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.otakumaster.OtakuMasterApp
 import com.example.otakumaster.data.db.entities.AnimeTextEntryEntity
+import com.example.otakumaster.ui.theme.OtakuNeutralAlertDialog
 import com.example.otakumaster.utils.CopyToClipboard.copyTextToClipboard
 import com.example.otakumaster.utils.TimeUtils.formatDate
-import com.example.otakumaster.utils.lightAndDarkColor
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+/** OTK-20：痕迹区由详情的 LazyColumn 管理（宽屏独立列表），数据与弹窗草稿由详情会话持有。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AnimeTextDetail(
-    animeId: String,
-    showAdd: Boolean
-) {
+internal fun AnimeTraceHeader(count: Int, enabled: Boolean, onAdd: () -> Unit) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.Center) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("痕迹", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("$count 条记录", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Button(onClick = onAdd, enabled = enabled, shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.heightIn(min = 48.dp).testTag("detail_add_trace"),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = Color.White)) {
+            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("添加痕迹", fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun AnimeTraceCard(item: AnimeTextEntryEntity, source: String, enabled: Boolean,
+                            onEdit: () -> Unit, onDelete: () -> Unit) {
     val context = LocalContext.current
-    val app = context.applicationContext as OtakuMasterApp
-    val animeRepo = app.animeRepository
-    val textRepo = app.animeTextEntryRepository
-    val seriesRepo=app.animeSeriesRepository
-    val scope = rememberCoroutineScope()
-
-    var animeTitle by remember { mutableStateOf("") }
-    var animeSeriesId by remember { mutableStateOf("") }
-    var showAddText by remember { mutableStateOf(false) }
-    var newTextInput by remember { mutableStateOf("") }
-
-    var showMenuId by remember { mutableStateOf<String?>(null) }
-    var showDelete by remember { mutableStateOf(false) }
-    var deleteTextId by remember { mutableStateOf<String?>(null) }
-    var showEdit by remember { mutableStateOf(false) }
-    var editTextId by remember { mutableStateOf<String?>(null) }
-    var editTextContent by remember { mutableStateOf("") }
-
-    var textList by remember { mutableStateOf<List<AnimeTextEntryEntity>>(emptyList()) }
-
-    fun reloadText(animeId: String) {
-        scope.launch {
-            try {
-                val (list, title) = withContext(Dispatchers.IO) {
-                    val list = textRepo.listByAnimeTimeDesc(animeId)
-                    val title = animeRepo.getById(animeId)?.title ?: ""
-                    list to title
+    val scheme = MaterialTheme.colorScheme
+    var menu by remember(item.id) { mutableStateOf(false) }
+    val copy = { copyTextToClipboard(context, if (source.isNotBlank()) "${item.content}   ——$source" else item.content) }
+    // 恢复旧痕迹卡片：原 Card 形状、surface、20/10dp 内边距、18sp 正文/来源和 12sp 时间。
+    // 单击复制原格式，长按才弹出编辑/删除菜单；无显式更多按钮或水波纹。
+    Box {
+        Card(modifier = Modifier.fillMaxWidth().testTag("detail_trace_card_${item.id}")
+            .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
+                onClick = { copy() }, onLongClick = { if (enabled) menu = true }),
+            colors = CardDefaults.cardColors(containerColor = scheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 10.dp, start = 20.dp, end = 20.dp)) {
+                Text(item.content, fontSize = 18.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    if (source.isNotBlank()) Text("——$source", fontSize = 18.sp)
                 }
-                textList = list
-                animeSeriesId=animeRepo.getById(animeId)?.seriesId ?:""
-                if(animeSeriesId.isEmpty()){
-                    animeTitle=title
-                }else{
-                    animeTitle= seriesRepo.getById(animeSeriesId)?.name ?: ""
-                }
-            } catch (e: Exception) {
-                Toast.makeText(context, "痕迹获取失败", Toast.LENGTH_SHORT).show()
+                // 实际数据库没有痕迹类型字段；只展示真实时间与编辑标记，不虚构观看记录类型。
+                Text((if (item.isEdited == 1) "编辑于" else "") + formatDate(item.timeAt),
+                    fontSize = 12.sp, color = scheme.onSurfaceVariant)
             }
         }
-    }
-    LaunchedEffect(animeId) { reloadText(animeId) }
-    if (showAdd){
-        TextButton(onClick = { showAddText = true }) {
-            Text(text = "添加痕迹")
+        DetailDropdownMenu(expanded = menu && enabled, onDismissRequest = { menu = false }, modifier = Modifier.width(88.dp)) {
+            DropdownMenuItem(text = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("编辑", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            } }, contentPadding = PaddingValues(horizontal = 4.dp), onClick = { menu = false; onEdit() })
+            DropdownMenuItem(text = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("删除", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            } }, contentPadding = PaddingValues(horizontal = 4.dp), onClick = { menu = false; onDelete() })
         }
     }
-    textList.forEach { item ->
-        Box{
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .combinedClickable(onClick = { copyTextToClipboard(context,if (animeTitle.isNotBlank()) "${item.content}   ——$animeTitle" else item.content) }, onLongClick = { showMenuId = item.id }),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 20.dp, bottom = 10.dp, start = 20.dp, end = 20.dp)
-                ) {
-                    Text(
-                        text = item.content,
-                        fontSize = 18.sp
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        if (animeTitle.isNotEmpty()) {
-                            Text(text = "——$animeTitle", fontSize = 18.sp)
-                        }
-                    }
-                    Text(
-                        text = if (item.isEdited == 1)
-                            "编辑于" + formatDate(item.timeAt)
-                        else
-                            formatDate(item.timeAt),
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+    LaunchedEffect(enabled) { if (!enabled) menu = false }
+}
 
-            DropdownMenu(
-                expanded = showMenuId == item.id,
-                onDismissRequest = { showMenuId = null },
-                modifier = Modifier
-                    .background(color = MaterialTheme.colorScheme.surface)
-                    .width(70.dp)
-            ) {
-                DropdownMenuItem(
-                    text = {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "编辑",
-                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                            )
-                        }
-                    },
-                    onClick = {
-                        showMenuId = null
-                        showEdit = true
-                        editTextId = item.id
-                        editTextContent = item.content
-                    },
-                    modifier = Modifier.height(30.dp),
-                    contentPadding = PaddingValues(horizontal = 1.dp, vertical = 1.dp)
-                )
-                DropdownMenuItem(
-                    text = {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "删除",
-                                style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                            )
-                        }
-                    },
-                    onClick = {
-                        showMenuId = null
-                        showDelete = true
-                        deleteTextId = item.id
-                    },
-                    modifier = Modifier.height(30.dp),
-                    contentPadding = PaddingValues(horizontal = 1.dp, vertical = 1.dp)
-                )
-            }
-        }
-    }
-
-    if (showAddText) {
-        AlertDialog(
-            onDismissRequest = { showAddText = false },
-            title = { Text(text = "添加痕迹") },
-            text = {
-                OutlinedTextField(
-                    value = newTextInput,
-                    onValueChange = { newTextInput = it },
-                    label = { Text("添加痕迹") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val t = newTextInput.trim()
-                    if (t.isNotEmpty()) {
-                        scope.launch {
-                            try {
-                                withContext(Dispatchers.IO){
-                                    textRepo.addText(animeId, t)
-                                }
-                                Toast.makeText(context, "添加成功", Toast.LENGTH_SHORT).show()
-                                reloadText(animeId)
-                                newTextInput = ""
-                            } catch (e: Exception) {
-                                Toast.makeText(
-                                    context,
-                                    "保存失败：${e.message ?: "未知错误"}",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        }
-                    }
-                    showAddText = false
-                }) { Text("添加") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddText = false }) { Text("取消") }
-            }
-        )
-    }
-    if (showDelete) {
-        AlertDialog(
-            modifier = Modifier.width(200.dp),
-            onDismissRequest = { showDelete = false },
-            text = {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "是否删除？",
-                        style = MaterialTheme.typography.bodyLarge,
-                        textAlign = TextAlign.Center
-                    )
+/** 延续原痕迹新增、编辑和删除弹窗；失败不清空草稿，保存中禁用重复操作。 */
+@Composable
+internal fun AnimeTraceDialogs(session: AnimeDetailSession, onSave: () -> Unit, onDelete: () -> Unit) {
+    val draft = session.traceDraft
+    if (draft != null) {
+        val adding = draft.original == null
+        val title = if (adding) "添加痕迹" else "编辑痕迹"
+        OtakuNeutralAlertDialog(onDismissRequest = session::closeTrace,
+            title = { Text(title) }, text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = draft.text, onValueChange = session::updateTrace, label = { Text(title) },
+                        enabled = !session.busy, modifier = Modifier.fillMaxWidth().testTag("detail_trace_input"),
+                        minLines = 3, maxLines = 8)
+                    if (session.error != null) Text("资料刷新失败，请关闭弹窗后重试。", color = MaterialTheme.colorScheme.error)
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch {
-                        try {
-                            withContext(Dispatchers.IO){
-                                deleteTextId?.let { textRepo.softDeleteText(it) }
-                            }
-                            Toast.makeText(context, "删除成功", Toast.LENGTH_SHORT).show()
-                            reloadText(animeId)
-                            deleteTextId = null
-                        } catch (e: Exception) {
-                            Toast.makeText(
-                                context,
-                                "删除失败：${e.message ?: "未知错误"}",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                    showDelete = false
-                }) {
-                    Text(text = "确定")
+            }, confirmButton = {
+                TextButton(onClick = onSave, enabled = session.canAct && draft.text.isNotBlank()) {
+                    Text(if (session.busy) "保存中…" else if (adding) "添加" else "保存", color = if (session.canAct && draft.text.isNotBlank()) detailPrimaryForeground() else LocalContentColor.current)
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDelete = false }) { Text("取消") }
-            }
-        )
+            }, dismissButton = { TextButton(onClick = session::closeTrace, enabled = !session.busy) { Text("取消") } })
     }
-    if (showEdit) {
-        AlertDialog(
-            onDismissRequest = { showEdit = false },
-            title = { Text(text = "编辑痕迹") },
-            text = {
-                OutlinedTextField(
-                    value = editTextContent,
-                    onValueChange = { editTextContent = it },
-                    label = { Text("编辑痕迹") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val t = editTextContent.trim()
-                    if (t.isNotEmpty()) {
-                        scope.launch {
-                            try {
-                                withContext(Dispatchers.IO){
-                                    editTextId?.let { textRepo.editText(it, t) }
-                                }
-                                Toast.makeText(context, "保存成功", Toast.LENGTH_SHORT).show()
-                                reloadText(animeId)
-                                editTextContent = ""
-                            } catch (e: Exception) {
-                                Toast.makeText(
-                                    context,
-                                    "保存失败：${e.message ?: "未知错误"}",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        }
-                    }
-                    showEdit = false
-                }) { Text("保存") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEdit = false }) { Text("取消") }
-            }
-        )
+    if (session.traceToDelete != null) {
+        OtakuNeutralAlertDialog(onDismissRequest = session::closeTraceDelete, title = { Text("删除痕迹？") },
+            text = { Text("是否删除？删除后将不再显示此条痕迹。") },
+            confirmButton = { TextButton(onClick = onDelete, enabled = session.canAct) {
+                Text(if (session.busy) "删除中…" else "确定", color = MaterialTheme.colorScheme.error)
+            } }, dismissButton = { TextButton(onClick = session::closeTraceDelete, enabled = !session.busy) { Text("取消") } })
     }
 }

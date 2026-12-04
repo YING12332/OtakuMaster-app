@@ -1,383 +1,423 @@
 package com.example.otakumaster.ui.screens.detail
 
+import android.annotation.SuppressLint
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
-import com.example.otakumaster.data.repository.EditAnimeRepository
-import com.example.otakumaster.ui.navigation.AppRoute
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.ArrowBackIosNew
-import androidx.compose.material3.AlertDialog
-import com.example.otakumaster.ui.theme.OtakuNeutralAlertDialog
-import com.example.otakumaster.ui.theme.otakuDialogPalette
-import androidx.compose.material3.Divider
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
-import androidx.room.withTransaction
-import com.example.otakumaster.data.repository.AnimeRepository
 import com.example.otakumaster.OtakuMasterApp
 import com.example.otakumaster.data.db.entities.AnimeEntity
 import com.example.otakumaster.data.db.entities.AnimeStatusEventEntity
-import com.example.otakumaster.ui.theme.OtakuPrimary
+import com.example.otakumaster.data.db.entities.AnimeTextEntryEntity
+import com.example.otakumaster.ui.components.chip.OtakuTagChip
+import com.example.otakumaster.ui.components.SeriesSelectorDialog
+import com.example.otakumaster.data.repository.AddAnimeRepository
+import com.example.otakumaster.ui.components.cover.OtakuAnimeCover
+import com.example.otakumaster.ui.components.cover.OtakuCoverFormat
+import com.example.otakumaster.ui.components.cover.OtakuCoverType
+import com.example.otakumaster.ui.navigation.AppRoute
+import com.example.otakumaster.ui.screens.home.components.homeCardStatusCapsulePalette
+import com.example.otakumaster.ui.screens.home.model.AnimeStatusTab
+import com.example.otakumaster.ui.theme.LightPrimaryForeground
+import com.example.otakumaster.ui.theme.DarkPrimaryForeground
+import com.example.otakumaster.ui.theme.OtakuMotion
+import com.example.otakumaster.ui.theme.OtakuNeutralAlertDialog
+import com.example.otakumaster.ui.theme.isOtakuInDarkTheme
+import com.example.otakumaster.ui.theme.otakuDialogPalette
 import com.example.otakumaster.utils.CopyToClipboard.copyTextToClipboard
 import com.example.otakumaster.utils.TimeUtils.formatDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
-/**
- * AnimeDetailScreen：番剧详情页
- * - 顶部：状态下拉菜单（移动到 想看/在看/看完/弃番）
- * - 顶部：编辑↔保存；保存成功后退出编辑模式（旧版，现独立编辑路由）
- * - 编辑模式下：底部提供删除（软删除 + 二次确认）和取消（回滚未保存内容）（旧版；删除迁至详情更多菜单）
- * - 信息顺序：标题、标签、简介、添加时间、系列
- *   - 无系列：显示“添加到系列”按钮（现进入编辑页，保存才写入）
- *   - 有系列：显示系列名；要修改系列必须进入编辑模式
- */
-@OptIn(
-    ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class,
-    ExperimentalFoundationApi::class
-)
+/** AnimeDetailScreen：番剧详情页。OTK-20 按文字档案、详细信息及痕迹重组。 */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AnimeDetailScreen(
-    navController: NavHostController,
-    animeId: String
-) {
+fun AnimeDetailScreen(navController: NavHostController, animeId: String) {
     val context = LocalContext.current
     val app = context.applicationContext as OtakuMasterApp
-    val seriesRepo = app.animeSeriesRepository
-    val statusEventRepo = remember(app) { app.animeStatusEventRepository }
-    val scope = rememberCoroutineScope()
-
-    fun toast(msg: String) = Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-
-    // ---------- Load states ----------
-    var isLoading by remember { mutableStateOf(true) }
-    var loadError by remember { mutableStateOf<String?>(null) }
-
-    var anime by remember { mutableStateOf<AnimeEntity?>(null) }
-    var seriesName by remember { mutableStateOf<String?>(null) }
-
-    // OTK-16：独立编辑页面持有草稿；详情不再保存资料字段。
-    var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
-    var moreExpanded by remember { mutableStateOf(false) }
-    // status menu
-    var statusMenuExpanded by remember { mutableStateOf(false) }
-
-    // saving flags
-    var isDeleting by remember { mutableStateOf(false) }
-    var isChangingStatus by remember { mutableStateOf(false) }
-
-    var showTraceCard by remember { mutableStateOf(false) }
-
-    suspend fun reload() {
-        isLoading = true
-        loadError = null
-        try {
-            // 临时单条读取：repo.list(ALL) 再 find（旧方案）；现在按 ID 读取活动记录。
-            val a = withContext(Dispatchers.IO) { app.database.animeDao().getActiveById(animeId) }
-            anime = a
-            if (a != null) {
-                seriesName = withContext(Dispatchers.IO) {
-                    a.seriesId?.let { sid -> seriesRepo.getActiveById(sid)?.name }
-                }
-            } else {
-                seriesName = null
-            }
-        } catch (e: CancellationException) { throw e } catch (e: Exception) {
-            loadError = e.message ?: "加载失败"
-            anime = null
-            seriesName = null
-        } finally {
-            isLoading = false
-        }
+    val owner = checkNotNull(LocalViewModelStoreOwner.current)
+    val entry = owner as? NavBackStackEntry
+    val session = remember(owner, animeId) {
+        ViewModelProvider(owner).get("anime_detail_$animeId", AnimeDetailSession::class.java)
     }
-
-    // ✅ 必须在 TopAppBar 使用之前定义
-    fun changeStatus(a: AnimeEntity?, to: String) {
-        val current = a ?: return
-        if (current.currentStatus == to) return
-        if (isChangingStatus) return
-
-        isChangingStatus = true
-        scope.launch {
-            try {
-                val now = System.currentTimeMillis()
-                val changed = withContext(Dispatchers.IO) {
-                    // 保留现有状态操作规则；从事务内开始读取，避免本详情页的旧实体覆盖编辑资料。
-                    val db = app.database
-                    db.withTransaction { AnimeRepository(db).changeStatus(current.id, to, now) }
-                }
-                toast(if (changed) "已移动到：${to.toZhStatus()}" else "番剧已删除或不存在")
-                reload()
-            } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                toast("修改状态失败：${e.message ?: "未知错误"}")
-            } finally {
-                isChangingStatus = false
-            }
-        }
-    }
-
+    var resumed by remember(entry) { mutableStateOf(entry?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) ?: true) }
     // 返回详情时重新读取（包括编辑、重复详情返回、删除后状态）。
-    val entry = LocalViewModelStoreOwner.current as? androidx.navigation.NavBackStackEntry
-    var resumeCount by remember(entry) { mutableStateOf(0) }
-    DisposableEffect(entry) {
+    // 观察任务与返回栈绑定，刷新期间不销毁已经显示的正文。
+    DisposableEffect(entry, session, animeId, app) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) resumeCount++
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> { resumed = true; session.refresh(app, animeId) }
+                Lifecycle.Event.ON_PAUSE -> resumed = false
+                else -> Unit
+            }
         }
-        entry?.lifecycle?.addObserver(observer)
+        if (entry == null) session.refresh(app, animeId) else entry.lifecycle.addObserver(observer)
         onDispose { entry?.lifecycle?.removeObserver(observer) }
     }
-    LaunchedEffect(animeId, resumeCount) { reload() }
-    BackHandler(enabled = isDeleting || isChangingStatus) { /* 等待当前写入完成 */ }
-    fun openEdit() {
-        if (anime != null && !isLoading && !isDeleting && !isChangingStatus) {
-            navController.navigate(AppRoute.EditAnime.create(animeId)) { launchSingleTop = true }
+    val message = session.message
+    LaunchedEffect(message, resumed) {
+        if (resumed && message != null) {
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            session.consumeMessage()
         }
     }
-
-    // ---------- UI ----------
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("番剧详情") },
-                navigationIcon = {
-                    IconButton(
-                        enabled = !isDeleting && !isChangingStatus,
-                        onClick = { navController.popBackStack() }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ArrowBackIosNew,
-                            contentDescription = null
-//                            tint = OtakuPrimary
-                        )
-                    }
-                },
-                actions = {
-                    // ① 状态下拉（放顶部）
-                    TextButton(
-                        enabled = anime != null && !isLoading && !isDeleting && !isChangingStatus,
-                        onClick = { statusMenuExpanded = true }
-                    ) {
-                        Text(
-                            text = anime?.currentStatus?.toZhStatus() ?: "状态",
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-
-                    DropdownMenu(
-                        expanded = statusMenuExpanded,
-                        onDismissRequest = { statusMenuExpanded = false }
-                    ) {
-                        StatusMenuItem("移动到想看", enabled = anime?.currentStatus != "plan") {
-                            statusMenuExpanded = false
-                            changeStatus(anime, "plan")
-                        }
-                        StatusMenuItem("移动到在看", enabled = anime?.currentStatus != "watching") {
-                            statusMenuExpanded = false
-                            changeStatus(anime, "watching")
-                        }
-                        StatusMenuItem(
-                            "移动到看完",
-                            enabled = anime?.currentStatus != "completed"
-                        ) {
-                            statusMenuExpanded = false
-                            changeStatus(anime, "completed")
-                        }
-                        StatusMenuItem("移动到弃番", enabled = anime?.currentStatus != "dropped") {
-                            statusMenuExpanded = false
-                            changeStatus(anime, "dropped")
-                        }
-                    }
-
-                    // 查看当前番剧的全部状态历史，状态写入完成后才允许打开。
-                    IconButton(
-                        enabled = anime != null && !isLoading && !isDeleting && !isChangingStatus,
-                        onClick = { showTraceCard = true }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AccessTime,
-                            contentDescription = "查看状态历史",
-                            tint = OtakuPrimary,
-                            modifier = Modifier
-                                .width(35.dp)
-                                .height(35.dp)
-                                .padding(5.dp)
-                        )
-                    }
-
-                    // 顶部负责进入编辑和保存；取消操作移至底部（旧行为，现进入独立编辑页）。
-                    // 窄屏和大字体将编辑入口也放进更多菜单，避免挤压标题与状态历史入口。
-                    val compactActions = LocalConfiguration.current.screenWidthDp < 380 * LocalDensity.current.fontScale
-                    if (!compactActions) TextButton(enabled = anime != null && !isLoading && !isDeleting && !isChangingStatus,
-                        onClick = { openEdit() }) { Text("编辑") }
-                    Box {
-                        IconButton(enabled = anime != null && !isLoading && !isDeleting && !isChangingStatus,
-                            onClick = { moreExpanded = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "更多操作")
-                        }
-                        DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
-                            if (compactActions) DropdownMenuItem(text = { Text("编辑番剧") },
-                                onClick = { moreExpanded = false; openEdit() })
-                            DropdownMenuItem(text = { Text("删除番剧", color = MaterialTheme.colorScheme.error) },
-                                onClick = { moreExpanded = false; showDeleteDialog = true })
-                        }
-                    }
-                },
-                windowInsets = WindowInsets(0)
-            )
+    LaunchedEffect(session.deleted, resumed) {
+        if (session.deleted && resumed && (entry == null || navController.currentBackStackEntry == entry)) {
+            navController.popBackStack()
         }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .padding(innerPadding)
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            when {
-                isLoading -> {
-                    Text("加载中…", color = MaterialTheme.colorScheme.onBackground)
+    }
+    BackHandler(enabled = session.busy) { /* 等待当前写入完成 */ }
+    val enabled = session.canAct && resumed
+    // OTK-16：独立编辑页面持有草稿；详情不再保存资料字段。
+    var showDeleteDialog by rememberSaveable(animeId) { mutableStateOf(false) }
+    var moreExpanded by remember { mutableStateOf(false) }
+    LaunchedEffect(enabled) { if (!enabled) moreExpanded = false }
+    var showTraceCard by rememberSaveable(animeId) { mutableStateOf(false) }
+    var expanded by rememberSaveable(animeId) { mutableStateOf(true) }
+    var showSeriesSelector by rememberSaveable(animeId) { mutableStateOf(false) }
+    fun openEdit() {
+        if (enabled) navController.navigate(AppRoute.EditAnime.create(animeId)) { launchSingleTop = true }
+    }
+    // ---------- UI ----------
+    Scaffold(contentWindowInsets = WindowInsets(0), topBar = {
+        TopAppBar(
+            title = { Text("番剧详情", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            navigationIcon = {
+                IconButton(enabled = !session.busy, onClick = { navController.popBackStack() }) {
+                    Icon(Icons.Default.ArrowBackIosNew, contentDescription = "返回")
                 }
-
-                loadError != null -> {
-                    Text("加载失败：$loadError", color = MaterialTheme.colorScheme.error)
+            },
+            actions = {
+                // 查看当前番剧的全部状态历史，状态写入完成后才允许打开。
+                IconButton(enabled = enabled, onClick = { showTraceCard = true }) {
+                    Icon(Icons.Default.AccessTime, contentDescription = "查看状态历史")
                 }
-
-                anime == null -> {
-                    Text("番剧不存在或已删除", color = MaterialTheme.colorScheme.onBackground)
-                }
-
-                else -> {
-                    val a = anime!!
-
-                    ElevatedCard {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            // 1) 标题
-                            Text(text = a.title, style = MaterialTheme.typography.titleLarge,
-                                modifier = Modifier.combinedClickable(onLongClick = {
-                                    copyTextToClipboard(context, a.title.ifBlank { "" })
-                                }, onClick = {}))
-                            Divider()
-                            // 2) 标签
-                            Text("标签", style = MaterialTheme.typography.titleSmall)
-                            if (a.tags.isEmpty()) {
-                                Text("暂无标签", style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            } else FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                a.tags.forEach { tag -> FilterChip(selected = true, onClick = {}, label = { Text(tag) }) }
-                            }
-                            Divider()
-                            // 3) 简介
-                            Text("简介", style = MaterialTheme.typography.titleSmall)
-                            val displayDesc = a.description.ifBlank { "目前没有简介哦" }
-                            Text(displayDesc, style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.combinedClickable(onLongClick = {
-                                    copyTextToClipboard(context, a.description.ifBlank { "" })
-                                }, onClick = {}))
-                            Divider()
-                            // 4) 添加时间
-                            Text("添加时间", style = MaterialTheme.typography.titleSmall)
-                            Text(formatDate(a.createdAt), style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Divider()
-                            // 5) 系列
-                            Text("系列", style = MaterialTheme.typography.titleSmall)
-                            if (!a.seriesId.isNullOrBlank()) Text(seriesName ?: "未命名系列")
-                            else {
-                                Text("当前未加入系列", style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                // 原“添加到系列”入口保留，改为进入编辑草稿，避免取消后仍写库。
-                                TextButton(enabled = !isDeleting && !isChangingStatus, onClick = { openEdit() }) { Text("添加到系列") }
-                            }
-
-                        }
+                Box {
+                    IconButton(enabled = enabled, onClick = { moreExpanded = true }) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "更多操作")
                     }
-                    AnimeTextDetail(animeId, true)
+                    DetailDropdownMenu(expanded = moreExpanded && enabled, onDismissRequest = { moreExpanded = false }) {
+                        DropdownMenuItem(text = { Text("编辑番剧") }, onClick = { moreExpanded = false; openEdit() })
+                        DropdownMenuItem(text = { Text("删除番剧", color = MaterialTheme.colorScheme.error) },
+                            onClick = { moreExpanded = false; showDeleteDialog = true })
+                    }
                 }
+            }, windowInsets = WindowInsets(0),
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+        )
+    }) { padding ->
+        val snapshot = session.snapshot
+        Box(Modifier.padding(padding).fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.TopCenter) {
+            if (snapshot == null) {
+                Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    when {
+                        session.error != null -> {
+                            Text("加载失败：${session.error}", color = MaterialTheme.colorScheme.error)
+                            TextButton(onClick = { session.refresh(app, animeId) }) { Text("重试") }
+                        }
+                        session.loaded -> Text("番剧不存在或已删除")
+                        else -> { CircularProgressIndicator(); Text("加载中…") }
+                    }
+                }
+            } else {
+                DetailBody(snapshot = snapshot, enabled = enabled, expanded = expanded,
+                    refreshFailed = session.error != null, onRetry = { session.refresh(app, animeId) },
+                    onToggle = { expanded = !expanded }, onStatus = { session.changeStatus(app, animeId, it) },
+                    onSeries = { id -> if (enabled) navController.navigate(AppRoute.SeriesDetail.create(id)) { launchSingleTop = true } },
+                    onAddSeries = { if (enabled) showSeriesSelector = true }, onAddTrace = { session.openTrace() },
+                    onEditTrace = { session.openTrace(it) }, onDeleteTrace = { session.askDeleteTrace(it) })
             }
         }
     }
-
-    // ---------- 删除确认 ----------
-    if (showDeleteDialog) {
-        AnimeDeleteConfirmation(busy = isDeleting, canConfirm = anime != null && !isLoading && !isChangingStatus,
-            onCancel = { if (!isDeleting) showDeleteDialog = false }, onConfirm = confirm@{
-                if (isDeleting || isLoading || isChangingStatus) return@confirm
-                val a = anime ?: return@confirm
-                isDeleting = true
-                scope.launch {
-                    try {
-                        val deleted = withContext(Dispatchers.IO) { EditAnimeRepository(app.database).delete(a.id) }
-                        toast(if (deleted) "已删除" else "番剧已删除或不存在")
-                        showDeleteDialog = false
-                        if (navController.currentBackStackEntry == entry) navController.popBackStack()
-                    } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                        toast("删除失败：${e.message ?: "未知错误"}")
-                    } finally { isDeleting = false }
+    LaunchedEffect(session.snapshot?.series, session.loaded, session.snapshot == null, session.deleted) {
+        if (session.snapshot?.series != null || (session.loaded && session.snapshot == null) || session.deleted) {
+            showSeriesSelector = false
+        }
+    }
+    // 复用添加/编辑的公共系列选择器。确认才写关联；单独创建系列仍按原选择器规则持久化。
+    if (showSeriesSelector && session.snapshot?.series == null && session.snapshot != null && !session.deleted) {
+        SeriesSelectorDialog(initialId = null, initialName = "",
+            loadSeries = { AddAnimeRepository(app.database).searchSeries("") },
+            createSeries = { AddAnimeRepository(app.database).createSeries(it) },
+            activeSeries = { AddAnimeRepository(app.database).activeSeries(it) },
+            onDismiss = { showSeriesSelector = false }, onConfirm = { selected ->
+                if (selected != null && session.canAct) {
+                    showSeriesSelector = false
+                    session.addToSeries(app, animeId, selected.id)
+                } else if (selected != null) {
+                    Toast.makeText(context, "资料正在刷新或暂不可操作，请稍后重试", Toast.LENGTH_SHORT).show()
                 }
             })
     }
+    // ---------- 删除确认 ----------
+    if (showDeleteDialog && !session.deleted && session.snapshot != null) {
+        AnimeDeleteConfirmation(busy = session.busy, canConfirm = enabled,
+            onCancel = { if (!session.busy) showDeleteDialog = false },
+            onConfirm = { session.deleteAnime(app, animeId) })
+    }
+    if (showTraceCard && session.snapshot != null && !session.deleted) AnimeDetailHistory(app, animeId) { showTraceCard = false }
+    AnimeTraceDialogs(session, onSave = { session.saveTrace(app, animeId) }, onDelete = { session.deleteTrace(app, animeId) })
+}
 
-    // ---------- 状态历史时间轴（最新记录在最上方） ----------
-    if (showTraceCard) {
+/** 窄屏共用一个列表；宽屏两列拥有独立滚动状态，不嵌套纵向滚动容器。 */
+@SuppressLint("UnusedBoxWithConstraintsScope")
+@Composable
+internal fun DetailBody(snapshot: AnimeDetailSnapshot, enabled: Boolean, expanded: Boolean,
+                        refreshFailed: Boolean, onRetry: () -> Unit, onToggle: () -> Unit,
+                        onStatus: (String) -> Unit, onSeries: (String) -> Unit, onAddSeries: () -> Unit,
+                        onAddTrace: () -> Unit,
+                        onEditTrace: (AnimeTextEntryEntity) -> Unit,
+                        onDeleteTrace: (AnimeTextEntryEntity) -> Unit) {
+    // 三种列表状态均放在布局分支外，旋转/窗口变化不清除各自浏览位置。
+    val singleState = rememberLazyListState()
+    val infoState = rememberLazyListState()
+    val tracesState = rememberLazyListState()
+    val fontScale = LocalDensity.current.fontScale
+    val info: LazyListScope.() -> Unit = {
+        item(key = "detail_header") { DetailHeader(snapshot, enabled, onStatus, onSeries, onAddSeries) }
+        item(key = "detail_info") { DetailInformation(snapshot.anime, expanded, onToggle) }
+        if (refreshFailed) item(key = "detail_refresh_error") {
+            Column {
+                Text("刷新失败，当前显示上次读取的内容。", color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = onRetry) { Text("重试") }
+            }
+        }
+    }
+    val traces: LazyListScope.() -> Unit = {
+        item(key = "detail_trace_header") { AnimeTraceHeader(snapshot.traces.size, enabled, onAddTrace) }
+        if (snapshot.traces.isEmpty()) item(key = "detail_trace_empty") {
+            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                    Text("暂无痕迹", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        items(snapshot.traces, key = { "trace_${it.id}" }) { item ->
+            AnimeTraceCard(item, snapshot.sourceTitle, enabled,
+                onEdit = { onEditTrace(item) }, onDelete = { onDeleteTrace(item) })
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        // 按真实可用宽度决定；字体放大时给两侧更多空间，否则回到单列。
+        val wide = maxWidth >= (600f + 280f * (fontScale - 1f).coerceAtLeast(0f)).dp
+        if (wide) {
+            Row(Modifier.widthIn(max = 1280.dp).fillMaxWidth().fillMaxHeight()
+                .testTag("anime_detail_two_panes"), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+                LazyColumn(state = infoState, modifier = Modifier.weight(1f).fillMaxHeight()
+                    .testTag("anime_detail_info_list"), contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp), content = info)
+                Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
+                LazyColumn(state = tracesState, modifier = Modifier.weight(1.12f).fillMaxHeight()
+                    .testTag("anime_detail_trace_list"), contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp), content = traces)
+            }
+        } else {
+            LazyColumn(state = singleState, modifier = Modifier.widthIn(max = 960.dp).fillMaxWidth().fillMaxHeight()
+                .testTag("anime_detail_list"), contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                info()
+                traces()
+            }
+        }
+    }
+}
+
+@SuppressLint("UnusedBoxWithConstraintsScope")
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@Composable
+internal fun DetailHeader(snapshot: AnimeDetailSnapshot, enabled: Boolean, onStatus: (String) -> Unit,
+                          onSeries: (String) -> Unit, onAddSeries: () -> Unit) {
+    val a = snapshot.anime
+    val context = LocalContext.current
+    val scale = LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val coverWidth = (maxWidth * (if (scale > 1.5f) .25f else .34f)).coerceAtMost(156.dp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+            OtakuAnimeCover(title = a.title, stableKey = a.id, format = OtakuCoverFormat.DetailPortrait,
+                coverType = OtakuCoverType.Anime, modifier = Modifier.width(coverWidth), shape = RoundedCornerShape(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(a.title, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
+                        onClick = {}, onLongClick = { copyTextToClipboard(context, a.title) }))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
+                    DetailStatusButton(a.currentStatus, enabled, onStatus)
+                    a.episode?.takeIf { it > 0 }?.let { episode ->
+                        Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.testTag("detail_episode")) {
+                                Text("第 $episode 集", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                }
+                // 原“添加到系列”入口曾进入编辑草稿；R2 改为直接选择，确定才写关联。
+                if (snapshot.series != null) {
+                    val series = snapshot.series
+                    val seriesStyle = MaterialTheme.typography.bodyMedium
+                    BoxWithConstraints(Modifier.fillMaxWidth()) {
+                        val link: @Composable (Modifier) -> Unit = { modifier ->
+                            Text(series.name, style = seriesStyle, fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = modifier.clickable(enabled = enabled, role = Role.Button,
+                                    interactionSource = remember { MutableInteractionSource() }, indication = null,
+                                    onClick = { onSeries(series.id) }).testTag("detail_series"))
+                        }
+                        if (maxWidth >= (112f * scale).dp) {
+                            // 同一行、同字号、基线对齐；超长系列名在剩余宽度中自然换行。
+                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("所属系列：", style = seriesStyle, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.alignByBaseline().padding(vertical = 12.dp))
+                                link(Modifier.weight(1f).alignByBaseline().padding(vertical = 12.dp))
+                            }
+                        } else {
+                            // 极窄窗口或大字体优先保证文字可读，不强制挤在一行。
+                            Column {
+                                Text("所属系列：", style = seriesStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                link(Modifier.padding(vertical = 8.dp))
+                            }
+                        }
+                    }
+                } else {
+                    TextButton(enabled = enabled, onClick = onAddSeries, modifier = Modifier.testTag("detail_add_series")) {
+                        Text("添加到系列", color = if (enabled) MaterialTheme.colorScheme.primary else LocalContentColor.current)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 保留弹窗文字的品牌前景色；R2 系列名称与添加痕迹按钮单独使用真实主题 primary。
+@Composable
+internal fun detailPrimaryForeground() = if (isOtakuInDarkTheme()) DarkPrimaryForeground else LightPrimaryForeground
+
+/** 与首页添加下拉框一致：使用 surface，并在局部消除 Material3 的绿色色调高程。 */
+@Composable
+internal fun DetailDropdownMenu(expanded: Boolean, onDismissRequest: () -> Unit,
+                                modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    MaterialTheme(colorScheme = scheme.copy(surfaceTint = scheme.surface)) {
+        DropdownMenu(expanded = expanded, onDismissRequest = onDismissRequest,
+            modifier = modifier.background(scheme.surface), content = content)
+    }
+}
+
+@Composable
+private fun DetailStatusButton(status: String, enabled: Boolean, onStatus: (String) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    val tab = AnimeStatusTab.entries.firstOrNull { it.name.lowercase(Locale.ROOT) == status }
+    val palette = homeCardStatusCapsulePalette(tab)
+    val foreground = if (isOtakuInDarkTheme() && tab in listOf(AnimeStatusTab.PLAN, AnimeStatusTab.WATCHING, AnimeStatusTab.COMPLETED))
+        palette.background.copy(alpha = 1f) else palette.foreground
+    Box {
+        // 无箭头；整个状态胶囊是直接打开下拉菜单的入口，实际触区至少 48dp。
+        Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, role = Role.Button, interactionSource = remember { MutableInteractionSource() },
+                indication = null, onClick = { menu = true }).testTag("detail_status"),
+            contentAlignment = Alignment.Center) {
+            Surface(shape = RoundedCornerShape(12.dp), color = palette.background) {
+                Text(status.toDetailZhStatus(), Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    color = foreground, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        DetailDropdownMenu(expanded = menu && enabled, onDismissRequest = { menu = false }) {
+            listOf("plan", "watching", "completed", "dropped").forEach { to ->
+                StatusMenuItem(to.toDetailZhStatus(), enabled = to != status) { menu = false; onStatus(to) }
+            }
+        }
+    }
+    LaunchedEffect(enabled) { if (!enabled) menu = false }
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@Composable
+internal fun DetailInformation(a: AnimeEntity, expanded: Boolean, onToggle: () -> Unit) {
+    val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
+    val angle by animateFloatAsState(if (expanded) 180f else 0f, tween(OtakuMotion.SelectionChange), label = "detail_arrow")
+    Surface(shape = RoundedCornerShape(12.dp), color = scheme.surface, border = BorderStroke(1.dp, scheme.outlineVariant)) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().background(scheme.primaryContainer).clickable(role = Role.Button, onClick = onToggle)
+                .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp).testTag("detail_info_toggle"),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("详细信息", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                    color = scheme.onPrimaryContainer)
+                Icon(Icons.Default.KeyboardArrowDown, contentDescription = if (expanded) "收起" else "展开",
+                    modifier = Modifier.rotate(angle), tint = scheme.onPrimaryContainer)
+            }
+            AnimatedVisibility(expanded, enter = expandVertically(tween(OtakuMotion.ExpandCollapse)),
+                exit = shrinkVertically(tween(OtakuMotion.ExpandCollapse))) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("作品简介", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    val displayDesc = a.description.ifBlank { "目前没有简介哦" }
+                    Text(displayDesc, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() }, indication = null,
+                        onClick = {}, onLongClick = { copyTextToClipboard(context, a.description.ifBlank { "" }) }))
+                    // R2：只保留实际标签；移除标签/添加时间标题与内部横向分隔线。
+                    if (a.tags.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        a.tags.forEach { tag -> OtakuTagChip(text = tag, selected = true, showSelectionIcon = false) }
+                    }
+                    Text(formatDate(a.createdAt), style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+// ---------- 状态历史时间轴（最新记录在最上方） ----------
+@Composable
+private fun AnimeDetailHistory(app: OtakuMasterApp, animeId: String, onDismiss: () -> Unit) {
         // 状态限定在弹窗内，每次重新打开都会查询，避免展示上次的旧记录。
         var events by remember(animeId) { mutableStateOf(emptyList<AnimeStatusEventEntity>()) }
         var traceLoading by remember(animeId) { mutableStateOf(true) }
@@ -393,7 +433,7 @@ fun AnimeDetailScreen(
             try {
                 // 仓库已按 changedAt 倒序返回，不去重、不截断历史记录。
                 events = withContext(Dispatchers.IO) {
-                    statusEventRepo.timelineDesc(animeId)
+                    app.animeStatusEventRepository.timelineDesc(animeId)
                 }
             } catch (e: CancellationException) {
                 // 关闭弹窗或切换番剧时正常取消，不当作加载失败。
@@ -406,14 +446,14 @@ fun AnimeDetailScreen(
         }
 
         AlertDialog(
-            onDismissRequest = { showTraceCard = false },
+            onDismissRequest = onDismiss,
             // 固定宽度，避免加载提示和时间轴列表的宽度不同。
             modifier = Modifier.width(320.dp),
-            title = {  },
+            title = { Text("状态历史") },
             text = {
                 // 所有状态共用固定高度；窄屏或横屏时仍遵守父布局约束。
                 Box(
-                    modifier = Modifier.fillMaxWidth().height(400.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp).height((LocalConfiguration.current.screenHeightDp * .48f).dp),
                     contentAlignment = Alignment.Center
                 ) {
                     when {
@@ -455,7 +495,7 @@ fun AnimeDetailScreen(
                                     .padding(start = 24.dp, bottom = 20.dp)
                             ) {
                                 Text(
-                                    text = event.status.toZhStatus() + if (isLatest) "（最新）" else "",
+                                    text = event.status.toDetailZhStatus() + if (isLatest) "（最新）" else "",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = if (isLatest) latestColor else MaterialTheme.colorScheme.onSurface
                                 )
@@ -472,10 +512,10 @@ fun AnimeDetailScreen(
                 }
             },
             confirmButton = {
-//                TextButton(onClick = { showTraceCard = false }) { Text("关闭") }
+                // 原关闭按钮曾被注释；现在提供显式关闭入口。
+                TextButton(onClick = onDismiss) { Text("关闭") }
             }
         )
-    }
 }
 
 /** 选择菜单不会写库；只有确认按钮才触发软删除。 */
@@ -503,7 +543,7 @@ private fun StatusMenuItem(
     )
 }
 
-private fun String.toZhStatus(): String = when (this) {
+internal fun String.toDetailZhStatus(): String = when (this) {
     "plan" -> "想看"
     "watching" -> "在看"
     "completed" -> "看完"
@@ -522,3 +562,22 @@ private fun String.toZhStatus(): String = when (this) {
 // 复用原顶部取消行为，退出编辑并恢复未保存的字段。
 // ---------- 系列卡片 ----------
 // ---------- 添加标签弹窗 ----------
+
+
+// OTK-20：原详情页面布局说明（历史记录，非当前布局）：
+// - 顶部：状态下拉菜单（移动到 想看/在看/看完/弃番）
+// - 顶部：编辑↔保存；保存成功后退出编辑模式（旧版，现独立编辑路由）
+// - 编辑模式下：底部提供删除（软删除 + 二次确认）和取消（回滚未保存内容）（旧版；删除迁至详情更多菜单）
+// - 信息顺序：标题、标签、简介、添加时间、系列
+//   - 无系列：显示“添加到系列”按钮（现进入编辑页，保存才写入）
+//   - 有系列：显示系列名；要修改系列必须进入编辑模式
+// ---------- Load states ---------- 已迁至 AnimeDetailSession。
+// status menu / saving flags：状态菜单局部保存，写入标记由会话管理。
+// ✅ 必须在 TopAppBar 使用之前定义（旧 changeStatus 局部函数，已迁至会话）。
+// tint = OtakuPrimary（旧返回按钮注释，现跟随主题）。
+// ① 状态下拉（放顶部）：现移至头部信息区。
+// 顶部负责进入编辑和保存；取消操作移至底部（旧行为，现进入独立编辑页）。
+// 窄屏和大字体将编辑入口也放进更多菜单，避免挤压标题与状态历史入口。
+// OTK-20：统一将编辑入口放进更多菜单。
+// 1) 标题 / 2) 标签 / 3) 简介 / 4) 添加时间 / 5) 系列：旧信息顺序归档。
+// 原状态历史弹窗关闭按钮：TextButton(onClick = { showTraceCard = false }) { Text("关闭") }
