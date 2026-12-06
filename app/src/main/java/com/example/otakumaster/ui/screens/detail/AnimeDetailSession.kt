@@ -30,8 +30,9 @@ internal data class AnimeTraceDraft(
     val fullscreen: Boolean = false
 ) {
     // 与实际写入规则一致：首尾空白不构成内容变化，未修改不更新编辑时间。
-    val canSave: Boolean get() = text.trim().isNotEmpty() &&
-        (original == null || text.trim() != original.content.trim())
+    // 与保存语义相同，但清空已有痕迹也属于未保存修改（即使当前不能保存）。
+    val hasUnsavedChanges: Boolean get() = text.trim() != original?.content.orEmpty().trim()
+    val canSave: Boolean get() = text.trim().isNotEmpty() && hasUnsavedChanges
 }
 
 /**

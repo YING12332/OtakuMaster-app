@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -41,7 +42,9 @@ internal fun AnimeTraceEditor(
     onToggleFullscreen: () -> Unit,
     onDismiss: () -> Unit,
     onCancel: () -> Unit,
-    onSave: () -> Unit
+    onSave: () -> Unit,
+    saveAllowed: Boolean = true,
+    extraContent: (@Composable ColumnScope.() -> Unit)? = null
 ) {
     val palette = otakuDialogPalette()
     val primary = MaterialTheme.colorScheme.primary
@@ -57,10 +60,23 @@ internal fun AnimeTraceEditor(
     val corner by animateDpAsState(if (draft.fullscreen) 0.dp else 20.dp,
         tween(OtakuMotion.ExpandCollapse), label = "trace_editor_corner")
     val adding = draft.original == null
-    val saveEnabled = canAct && !busy && draft.canSave
+    val saveEnabled = canAct && !busy && draft.canSave && saveAllowed
     var focused by remember { mutableStateOf(false) }
+    // 只有真正结束本次编辑才需要确认；旋转屏幕时保留确认状态。
+    var showDiscardConfirmation by rememberSaveable { mutableStateOf(false) }
 
-    Dialog(onDismissRequest = { if (!busy) onDismiss() },
+    fun requestClose(close: () -> Unit) {
+        if (busy || showDiscardConfirmation) return
+        if (draft.hasUnsavedChanges) showDiscardConfirmation = true
+        else close()
+    }
+
+    Dialog(onDismissRequest = {
+        if (!busy && !showDiscardConfirmation) {
+            // 全屏下返回只收起编辑器，不关闭、不丢草稿。
+            if (draft.fullscreen) onDismiss() else requestClose(onDismiss)
+        }
+    },
         properties = DialogProperties(usePlatformDefaultWidth = false,
             dismissOnBackPress = !busy, dismissOnClickOutside = !busy && !draft.fullscreen)) {
         NeutralDialogElevation {
@@ -76,7 +92,7 @@ internal fun AnimeTraceEditor(
                     // 横屏键盘占用较大时，将操作并入标题行，为正文保留可编辑空间。
                     val inlineActions = maxHeight < 180.dp && maxWidth >= 300.dp
                     val actions: @Composable () -> Unit = {
-                        TextButton(onClick = onCancel, enabled = !busy,
+                        TextButton(onClick = { requestClose(onCancel) }, enabled = !busy,
                             modifier = Modifier.heightIn(min = 48.dp).testTag("detail_trace_cancel"),
                             colors = ButtonDefaults.textButtonColors(contentColor = palette.title,
                                 disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .38f))) { Text("取消") }
@@ -100,6 +116,8 @@ internal fun AnimeTraceEditor(
                                     modifier = Modifier.size(22.dp), tint = if (busy) palette.secondary.copy(alpha = .38f) else palette.secondary)
                             }
                         }
+                        // OTK-26：系列新增痕迹需要选择所属番剧；其它详情编辑器不传此插槽，原布局不变。
+                        extraContent?.invoke(this)
                         // BasicTextField 自身处理多行滚动、光标跟随及选择；不套第二个垂直滚动容器。
                         val shape = RoundedCornerShape(14.dp)
                         BasicTextField(value = draft.text, onValueChange = onText, enabled = !busy,
@@ -126,6 +144,30 @@ internal fun AnimeTraceEditor(
                 }
             }
         }
+    }
+
+    // 复用现有中性弹窗风格；继续编辑、返回或外部点击只关闭确认弹窗。
+    // 真正放弃才调用 onCancel，避免全屏 onDismiss 仅收起而不关闭。
+    if (showDiscardConfirmation) {
+        OtakuNeutralAlertDialog(
+            onDismissRequest = { showDiscardConfirmation = false },
+            title = { Text("放弃未保存的修改？") },
+            text = { Text("当前痕迹尚未保存，放弃后本次修改将丢失。") },
+            dismissButton = {
+                TextButton(onClick = { showDiscardConfirmation = false },
+                    modifier = Modifier.testTag("detail_trace_keep_editing")) {
+                    Text("继续编辑", color = palette.title)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    showDiscardConfirmation = false
+                    if (!busy) onCancel()
+                }, modifier = Modifier.testTag("detail_trace_discard_confirm")) {
+                    Text("放弃修改", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        )
     }
 }
 

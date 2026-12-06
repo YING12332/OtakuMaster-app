@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import com.example.otakumaster.data.db.entities.AnimeTextEntryEntity
+import com.example.otakumaster.data.query.SeriesTextEntryRecord
 
 @Dao
 interface AnimeTextEntryDao {
@@ -39,6 +40,18 @@ interface AnimeTextEntryDao {
 
     @Query("SELECT * FROM anime_text_entry WHERE animeId = :animeId AND isDeleted = 0 ORDER BY timeAt DESC")
     suspend fun getByAnimeIdTimeDesc(animeId: String): List<AnimeTextEntryEntity> // 文本倒序：最新→最早
+
+    // OTK-26：只读取当前有效系列、当前有效成员番剧及其有效痕迹；不扫描全库后在内存筛选。
+    // 痕迹仍归属于 animeId；系列名称和成员标题仅作为详情展示上下文。
+    @Query("""
+        SELECT t.*, a.title AS animeTitle
+        FROM anime_text_entry AS t
+        INNER JOIN anime AS a ON a.id = t.animeId AND a.isDeleted = 0
+        INNER JOIN anime_series AS s ON s.id = a.seriesId AND s.isDeleted = 0
+        WHERE s.id = :seriesId AND t.isDeleted = 0
+        ORDER BY t.timeAt DESC, t.id ASC
+    """)
+    suspend fun getBySeriesTimeDesc(seriesId: String): List<SeriesTextEntryRecord>
 
     // ---------- 全部查询：所有番的文本（按 timeAt 排序） ----------
     @Query("SELECT * FROM anime_text_entry WHERE isDeleted = 0 ORDER BY timeAt ASC")

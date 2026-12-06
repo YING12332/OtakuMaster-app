@@ -5,6 +5,7 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteDatabase
 import android.os.Build
+import android.system.Os
 import android.util.Log
 import com.example.otakumaster.data.db.OtakuDatabase
 import kotlinx.coroutines.Dispatchers
@@ -15,15 +16,16 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import java.util.UUID
 
 object BackupRepository {
 
     private const val TAG = "BackupRepository"
 
     /**
-     * 导出互斥锁：避免用户连续点击“导出”导致多个导出任务同时写同一目录/同一临时文件。
+     * 备份操作互斥锁：避免导入、导出和导入预览同时操作数据库文件。
      */
-    private val exportMutex = Mutex()
+    private val backupOperationMutex = Mutex()
 
     /**
      * 一键导出备份（推荐入口）。
@@ -35,10 +37,10 @@ object BackupRepository {
     suspend fun exportBackup(
         context: Context,
         nowMillis: Long = System.currentTimeMillis()
-    ): File {
+    ): File = backupOperationMutex.withLock {
         val appContext = context.applicationContext
-        val database = OtakuDatabase.get(appContext)
-        return exportBackup(appContext, database, nowMillis)
+        val database = withContext(Dispatchers.IO) { OtakuDatabase.get(appContext) }
+        exportBackupInternal(appContext, database, nowMillis)
     }
 
     /**
@@ -56,10 +58,15 @@ object BackupRepository {
         context: Context,
         database: OtakuDatabase,
         nowMillis: Long = System.currentTimeMillis()
-    ): File = exportMutex.withLock {
-        withContext(Dispatchers.IO) {
-            val appContext = context.applicationContext
+    ): File = backupOperationMutex.withLock {
+        exportBackupInternal(context.applicationContext, database, nowMillis)
+    }
 
+    private suspend fun exportBackupInternal(
+        appContext: Context,
+        database: OtakuDatabase,
+        nowMillis: Long
+    ): File = withContext(Dispatchers.IO) {
             // 1) 生成“不会覆盖旧备份”的输出文件名（必要时自动追加 _1/_2...）
             val outFile = BackupPaths.uniqueBackupFile(appContext, nowMillis)
 
@@ -153,13 +160,7 @@ object BackupRepository {
                 // 如果中途失败，tmpFile 可能残留；这里尽量清理
                 if (tmpFile.exists()) tmpFile.delete()
             }
-        }
     }
-
-    /**
-     * 导入互斥锁：避免用户连续点击“导入”导致并发替换数据库文件。
-     */
-    private val importMutex = Mutex()
 
     /**
      * 导入预览信息：用于 UI 展示“存档 vs 本地”的数据对比。
@@ -184,7 +185,8 @@ object BackupRepository {
     /**
      * 读取“最近的本地备份”的预览数据（不修改本地数据库）。
      */
-    suspend fun prepareLatestImportPreview(context: Context): ImportPreview = withContext(Dispatchers.IO) {
+    suspend fun prepareLatestImportPreview(context: Context): ImportPreview = backupOperationMutex.withLock {
+        withContext(Dispatchers.IO) {
         val appContext = context.applicationContext
 
         val backupFile = BackupPaths.findLatestBackupFile(appContext)
@@ -239,6 +241,7 @@ object BackupRepository {
             backupStatistics = archiveStats,
             localStatistics = localStats
         )
+        }
     }
 
     /**
@@ -249,7 +252,7 @@ object BackupRepository {
      * 2) 对临时文件做 size/sha256 校验（与 manifest.files 对比）
      * 3) 关闭 Room 单例并替换本地数据库文件
      */
-    suspend fun importLatestBackup(context: Context): ImportResult = importMutex.withLock {
+    suspend fun importLatestBackup(context: Context): ImportResult = backupOperationMutex.withLock {
         withContext(Dispatchers.IO) {
             val appContext = context.applicationContext
 
@@ -289,20 +292,11 @@ object BackupRepository {
                     )
                 }
 
-                // 关闭数据库连接，确保文件可被替换
-                Log.d(TAG, "import close Room instance before replace")
-                OtakuDatabase.closeInstance()
-
-                Log.d(TAG, "import replace database file")
+                // 在替换前检查 SQLite 文件本身是否完整，并在替换后强制打开 Room。
+                // replaceDatabaseFile 内部负责关闭 Room、原子替换及失败回滚。
+                Log.d(TAG, "import validate and replace database file")
                 replaceDatabaseFile(appContext, tmpDbFile)
-                Log.d(TAG, "import replace done")
-
-                try {
-                    Log.d(TAG, "import reopen Room instance after replace")
-                    OtakuDatabase.get(appContext)
-                } catch (e: Throwable) {
-                    Log.e(TAG, "import reopen Room failed", e)
-                }
+                Log.d(TAG, "import replace and Room validation completed")
 
                 ImportResult(
                     backupFile = backupFile,
@@ -320,39 +314,314 @@ object BackupRepository {
     }
 
     /**
-     * 用导入得到的 db 文件替换应用当前数据库文件。
+     * 安全替换正式数据库。
+     *
+     * 顺序：
+     * 1. 校验待导入数据库；
+     * 2. 关闭 Room；
+     * 3. 用 VACUUM INTO 创建当前数据库的独立回滚快照；
+     * 4. 将待导入数据库复制到正式数据库同目录的 staging 文件并 fsync；
+     * 5. 确认旧数据库 WAL 已 checkpoint，删除旧 sidecar；
+     * 6. 使用同目录 rename 原子替换；
+     * 7. 强制打开 Room，触发 Schema 检查和必要的 Migration；
+     * 8. 任一步骤失败，恢复回滚快照并重新打开旧数据库。
      */
     private fun replaceDatabaseFile(context: Context, srcDbFile: File) {
+        val appContext = context.applicationContext
+        val targetDbFile = appContext.getDatabasePath("otaku_master.db")
+        val parent = targetDbFile.parentFile
+            ?: throw BackupDatabaseReplaceFailedException("无法定位应用数据库目录")
+
+        if (!parent.exists() && !parent.mkdirs()) {
+            throw BackupDatabaseReplaceFailedException("无法创建应用数据库目录")
+        }
+
+        val stagingFile = File(
+            parent,
+            ".${targetDbFile.name}.import-${UUID.randomUUID()}.tmp"
+        )
+
+        var rollbackFile: File? = null
+        var roomClosed = false
+        var installed = false
+        var preserveRollbackFile = false
+
         try {
-            val targetDbFile = context.getDatabasePath("otaku_master.db")
-            targetDbFile.parentFile?.mkdirs()
+            // 在关闭当前数据库前，先确认导入文件不是损坏的 SQLite 文件。
+            verifySqliteDatabaseFile(srcDbFile)
 
-            val walFile = File(targetDbFile.parentFile, "${targetDbFile.name}-wal")
-            val shmFile = File(targetDbFile.parentFile, "${targetDbFile.name}-shm")
+            Log.d(TAG, "replace: closing Room before database file operations")
+            roomClosed = true
+            OtakuDatabase.closeInstance()
 
-            Log.d(TAG, "replace db target=${targetDbFile.absolutePath} src=${srcDbFile.absolutePath}")
+            // 回滚快照必须在 Room 关闭后创建，确保快照包含最后一次已提交的数据。
+            rollbackFile = createRollbackSnapshot(targetDbFile)
+            Log.d(
+                TAG,
+                "replace: rollback snapshot=${rollbackFile?.absolutePath ?: "<no previous database>"}"
+            )
 
-            if (walFile.exists()) walFile.delete()
-            if (shmFile.exists()) shmFile.delete()
-            if (targetDbFile.exists()) targetDbFile.delete()
+            copyFileAndSync(srcDbFile, stagingFile)
+            verifySqliteDatabaseFile(stagingFile)
 
-            FileInputStream(srcDbFile).use { input ->
-                FileOutputStream(targetDbFile).use { output ->
-                    input.copyTo(output)
-                    output.fd.sync()
+            // 只有 WAL 已经完全 checkpoint 后才允许清理旧 sidecar。
+            ensureOldDatabaseSidecarsAreSafeToRemove(targetDbFile)
+            deleteSqliteSidecarsStrict(targetDbFile)
+
+            // staging 与正式数据库位于同一目录/文件系统；rename 在文件系统层面原子替换。
+            Os.rename(stagingFile.absolutePath, targetDbFile.absolutePath)
+            installed = true
+
+            verifySqliteDatabaseFile(targetDbFile)
+
+            // build() 本身是惰性打开；访问 writableDatabase 才会真正触发 Room Schema 校验/Migration。
+            val importedDatabase = OtakuDatabase.get(appContext)
+            importedDatabase.openHelper.writableDatabase
+            importedDatabase.openHelper.readableDatabase.query(
+                "SELECT 1 FROM sqlite_master LIMIT 1"
+            ).use { cursor ->
+                if (!cursor.moveToFirst()) {
+                    throw BackupDatabaseReplaceFailedException("导入后的数据库无法读取")
                 }
             }
 
-            if (!targetDbFile.exists() || targetDbFile.length() != srcDbFile.length()) {
-                throw BackupDatabaseReplaceFailedException(
-                    "替换数据库失败：复制后文件校验不一致"
-                )
+            Log.d(TAG, "replace: imported database opened and validated successfully")
+        } catch (cause: Throwable) {
+            Log.e(TAG, "replace: database import failed", cause)
+
+            // 如果尚未关闭 Room，失败发生在文件操作之前，不触碰当前数据库。
+            if (!roomClosed) {
+                if (cause is Error) throw cause
+                if (cause is BackupException) throw cause
+                throw BackupDatabaseReplaceFailedException("导入数据库失败，原数据库未修改。", cause)
+            }
+
+            var diskRestored = !installed
+            try {
+                // 关闭可能已经打开失败/迁移失败的新 Room 实例。
+                OtakuDatabase.closeInstance()
+
+                if (installed) {
+                    // 这里的 sidecar 属于刚导入的新库，可以在连接关闭后丢弃。
+                    deleteSqliteSidecarsStrict(targetDbFile)
+
+                    val rollback = rollbackFile
+                    if (rollback != null && rollback.exists()) {
+                        Os.rename(rollback.absolutePath, targetDbFile.absolutePath)
+                        rollbackFile = null
+                    } else {
+                        // 设备原先没有数据库时，没有旧快照可恢复；删除失败的新库，之后由 Room 重建空库。
+                        if (targetDbFile.exists() && !targetDbFile.delete()) {
+                            throw BackupDatabaseReplaceFailedException("无法清理导入失败的数据库文件")
+                        }
+                    }
+                    diskRestored = true
+                }
+
+                // 如果 rename 尚未发生，正式数据库仍是旧库；如果发生过，则上面已恢复旧快照。
+                val recoveredDatabase = OtakuDatabase.get(appContext)
+                recoveredDatabase.openHelper.writableDatabase
+            } catch (restoreError: Throwable) {
+                cause.addSuppressed(restoreError)
+                preserveRollbackFile = rollbackFile?.exists() == true
+
+                if (cause is Error) throw cause
+                if (restoreError is Error) throw restoreError
+
+                val rollbackPath = rollbackFile?.takeIf { it.exists() }?.absolutePath
+                val message = if (diskRestored) {
+                    "导入失败。原数据库文件已恢复，但 Room 重新打开失败。请停止继续写入并保留应用数据。"
+                } else {
+                    "导入失败，且自动恢复原数据库失败。请停止继续操作。回滚文件：${rollbackPath ?: "未生成"}"
+                }
+                throw BackupDatabaseReplaceFailedException(message, cause)
+            }
+
+            if (cause is Error) throw cause
+            if (cause is BackupException) throw cause
+            throw BackupDatabaseReplaceFailedException("导入失败，原数据库已恢复。", cause)
+        } finally {
+            if (stagingFile.exists() && !stagingFile.delete()) {
+                Log.w(TAG, "replace: could not delete staging file ${stagingFile.absolutePath}")
+            }
+
+            // 成功导入或已确认旧数据库重新打开成功后，回滚快照才可以删除。
+            if (!preserveRollbackFile && rollbackFile?.exists() == true) {
+                if (!rollbackFile!!.delete()) {
+                    Log.w(TAG, "replace: could not delete rollback file ${rollbackFile!!.absolutePath}")
+                }
+            }
+        }
+    }
+
+    /**
+     * 创建旧数据库的独立、可回滚快照。
+     *
+     * 使用 SQLite 的 VACUUM INTO，而不是直接复制 .db 文件，避免漏掉 WAL 中已提交的数据。
+     */
+    private fun createRollbackSnapshot(targetDbFile: File): File? {
+        if (!targetDbFile.exists()) return null
+
+        val parent = targetDbFile.parentFile
+            ?: throw BackupDatabaseReplaceFailedException("无法定位原数据库目录")
+        val rollbackFile = File(
+            parent,
+            ".${targetDbFile.name}.rollback-${UUID.randomUUID()}.db"
+        )
+
+        try {
+            val sourceDb = SQLiteDatabase.openDatabase(
+                targetDbFile.absolutePath,
+                null,
+                SQLiteDatabase.OPEN_READWRITE
+            )
+
+            try {
+                sourceDb.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { cursor ->
+                    if (!cursor.moveToFirst()) {
+                        throw BackupDatabaseReplaceFailedException(
+                            "无法确认原数据库 WAL checkpoint 状态，已取消导入。"
+                        )
+                    }
+
+                    val busy = cursor.getInt(0)
+                    val logFrames = cursor.getInt(1)
+                    val checkpointedFrames = cursor.getInt(2)
+
+                    if (busy != 0 || (logFrames >= 0 && checkpointedFrames < logFrames)) {
+                        throw BackupDatabaseReplaceFailedException(
+                            "原数据库仍有未完成的 WAL 写入，已取消导入以保护现有数据。"
+                        )
+                    }
+                }
+
+                val escapedPath = rollbackFile.absolutePath.replace("'", "''")
+                sourceDb.execSQL("VACUUM INTO '$escapedPath'")
+            } finally {
+                sourceDb.close()
+            }
+
+            verifySqliteDatabaseFile(rollbackFile)
+            return rollbackFile
+        } catch (e: Exception) {
+            if (rollbackFile.exists()) rollbackFile.delete()
+            if (e is BackupException) throw e
+            throw BackupDatabaseReplaceFailedException(
+                "无法创建原数据库回滚副本，已取消导入。原数据库未被替换。",
+                e
+            )
+        }
+    }
+
+    /** 将导入文件复制到与正式数据库相同的文件系统，并确保内容落盘。 */
+    private fun copyFileAndSync(source: File, destination: File) {
+        if (!source.isFile || source.length() <= 0L) {
+            throw BackupCorruptedException("待导入数据库文件不存在或为空")
+        }
+
+        FileInputStream(source).use { input ->
+            FileOutputStream(destination, false).use { output ->
+                input.copyTo(output)
+                output.fd.sync()
+            }
+        }
+
+        if (!destination.isFile || destination.length() != source.length()) {
+            throw BackupDatabaseReplaceFailedException("准备导入数据库失败：临时文件长度不一致")
+        }
+    }
+
+    /**
+     * 检查 SQLite 完整性及 Room 数据库标识。
+     * Room 的实际版本兼容性仍由后续 Room.open + Migration 再次验证。
+     */
+    private fun verifySqliteDatabaseFile(dbFile: File) {
+        if (!dbFile.isFile || dbFile.length() <= 0L) {
+            throw BackupCorruptedException("数据库文件不存在或为空")
+        }
+
+        val db = try {
+            SQLiteDatabase.openDatabase(
+                dbFile.absolutePath,
+                null,
+                SQLiteDatabase.OPEN_READONLY
+            )
+        } catch (e: Exception) {
+            throw BackupCorruptedException("数据库文件无法作为 SQLite 数据库打开", e)
+        }
+
+        try {
+            db.rawQuery("PRAGMA integrity_check", null).use { cursor ->
+                if (!cursor.moveToFirst()) {
+                    throw BackupCorruptedException("SQLite 完整性检查没有返回结果")
+                }
+
+                do {
+                    val result = cursor.getString(0)
+                    if (!result.equals("ok", ignoreCase = true)) {
+                        throw BackupCorruptedException("SQLite 完整性检查失败：$result")
+                    }
+                } while (cursor.moveToNext())
+            }
+
+            val userVersion = db.rawQuery("PRAGMA user_version", null).use { cursor ->
+                if (cursor.moveToFirst()) cursor.getInt(0) else 0
+            }
+            if (userVersion <= 0) {
+                throw BackupCorruptedException("数据库缺少有效的 Room Schema 版本")
+            }
+
+            val hasRoomMasterTable = db.rawQuery(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='room_master_table' LIMIT 1",
+                null
+            ).use { cursor -> cursor.moveToFirst() }
+
+            if (!hasRoomMasterTable) {
+                throw BackupCorruptedException("数据库缺少 Room 元数据表，不能安全导入")
             }
         } catch (e: BackupException) {
             throw e
-        } catch (e: Throwable) {
-            Log.e(TAG, "replace db failed", e)
-            throw BackupDatabaseReplaceFailedException("替换数据库失败", e)
+        } catch (e: Exception) {
+            throw BackupCorruptedException("读取或检查 SQLite 数据库时发生错误", e)
+        } finally {
+            db.close()
+        }
+    }
+
+    /** WAL/journal 仍有数据时禁止删除 sidecar，避免破坏原数据库。 */
+    private fun ensureOldDatabaseSidecarsAreSafeToRemove(dbFile: File) {
+        val parent = dbFile.parentFile ?: return
+        val walFile = File(parent, "${dbFile.name}-wal")
+        val journalFile = File(parent, "${dbFile.name}-journal")
+
+        if (walFile.exists() && walFile.length() > 0L) {
+            throw BackupDatabaseReplaceFailedException(
+                "原数据库 WAL 文件仍包含数据，已取消导入以避免数据丢失。请重试。"
+            )
+        }
+
+        if (journalFile.exists() && journalFile.length() > 0L) {
+            throw BackupDatabaseReplaceFailedException(
+                "原数据库仍存在未完成的事务日志，已取消导入以保护现有数据。"
+            )
+        }
+    }
+
+    /** 数据库连接关闭后严格删除 sidecar；删除失败时不继续替换。 */
+    private fun deleteSqliteSidecarsStrict(dbFile: File) {
+        val parent = dbFile.parentFile ?: return
+        val sidecars = listOf(
+            File(parent, "${dbFile.name}-wal"),
+            File(parent, "${dbFile.name}-shm"),
+            File(parent, "${dbFile.name}-journal")
+        )
+
+        sidecars.forEach { file ->
+            if (file.exists() && !file.delete()) {
+                throw BackupDatabaseReplaceFailedException(
+                    "无法清理数据库临时文件：${file.name}"
+                )
+            }
         }
     }
 
@@ -406,4 +675,3 @@ object BackupRepository {
         File(parent, "$name-journal").delete()
     }
 }
-

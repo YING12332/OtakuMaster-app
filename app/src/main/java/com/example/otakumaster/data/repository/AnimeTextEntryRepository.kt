@@ -3,6 +3,7 @@ package com.example.otakumaster.data.repository
 import com.example.otakumaster.core.IdGenerator
 import com.example.otakumaster.data.db.OtakuDatabase
 import com.example.otakumaster.data.db.entities.AnimeTextEntryEntity
+import com.example.otakumaster.data.query.SeriesTextEntryRecord
 
 /**
  * AnimeTextEntryRepository：文本表的业务入口
@@ -50,6 +51,10 @@ class AnimeTextEntryRepository(private val db: OtakuDatabase) {
     suspend fun listByAnimeTimeAsc(animeId: String): List<AnimeTextEntryEntity> = dao.getByAnimeIdTimeAsc(animeId) // 某番文本：最早→最新
 
     suspend fun listByAnimeTimeDesc(animeId: String): List<AnimeTextEntryEntity> = dao.getByAnimeIdTimeDesc(animeId) // 某番文本：最新→最早
+
+    /** OTK-26：当前活动系列成员的有效痕迹，携带所属番剧标题，按真实 timeAt 倒序。 */
+    suspend fun listBySeriesTimeDesc(seriesId: String): List<SeriesTextEntryRecord> =
+        dao.getBySeriesTimeDesc(seriesId)
 
     suspend fun allListByAnimeTimeAsc():List<AnimeTextEntryEntity> = dao.getAllByAnimeIdTimeAsc()//全部文本：最早→最新
 

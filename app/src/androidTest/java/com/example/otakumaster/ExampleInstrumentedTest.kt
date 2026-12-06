@@ -1,24 +1,24 @@
 package com.example.otakumaster
 
-import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
-
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 
-import org.junit.Assert.*
-
 /**
- * Instrumented test, which will execute on an Android device.
- *
- * See [testing documentation](http://d.android.com/tools/testing).
+ * 校验自动化测试运行在独立测试 App 上，而不是日常使用的 App。
  */
 @RunWith(AndroidJUnit4::class)
 class ExampleInstrumentedTest {
     @Test
     fun useAppContext() {
-        // Context of the app under test.
         val appContext = InstrumentationRegistry.getInstrumentation().targetContext
-        assertEquals("com.example.otakumaster", appContext.packageName)
+        // 测试目标必须是专用构建类型，防止误将正式应用作为测试目标。
+        assertEquals(
+            "自动化测试必须使用独立的 instrumented 构建类型",
+            "com.example.otakumaster.instrumented",
+            appContext.packageName
+        )
     }
 }

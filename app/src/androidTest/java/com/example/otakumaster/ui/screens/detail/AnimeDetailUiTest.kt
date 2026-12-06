@@ -1,6 +1,12 @@
 package com.example.otakumaster.ui.screens.detail
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -24,6 +30,43 @@ class AnimeDetailUiTest {
     private val anime = AnimeEntity(id = "a", title = "测试作品", description = "测试简介",
         currentStatus = "watching", seriesId = "s", createdAt = 1L, episode = 12)
     private val series = AnimeSeriesEntity(id = "s", name = "测试系列")
+
+    @Test fun wideDetailToolbarIsConstrainedToTheLeftInformationColumn() {
+        compose.setContent {
+            OtakuMasterTheme {
+                DetailBody(
+                    snapshot = AnimeDetailSnapshot(anime, series, emptyList()),
+                    enabled = true,
+                    expanded = true,
+                    refreshFailed = false,
+                    onRetry = {},
+                    onToggle = {},
+                    onStatus = {},
+                    onSeries = {},
+                    onAddSeries = {},
+                    onAddTrace = {},
+                    onEditTrace = {},
+                    onDeleteTrace = {},
+                    wideLayout = true,
+                    wideTopBar = {
+                        androidx.compose.foundation.layout.Box(
+                            Modifier.fillMaxWidth().height(64.dp)
+                                .testTag("anime_detail_wide_top_bar")
+                        )
+                    }
+                )
+            }
+        }
+
+        val panes = compose.onNodeWithTag("anime_detail_two_panes")
+            .fetchSemanticsNode().boundsInRoot
+        val toolbar = compose.onNodeWithTag("anime_detail_wide_top_bar")
+            .fetchSemanticsNode().boundsInRoot
+        val traces = compose.onNodeWithTag("anime_detail_trace_list")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(toolbar.width < panes.width)
+        assertTrue(toolbar.right <= traces.left)
+    }
 
     @Test fun statusDropdownSeriesAndEpisodeVisibility() {
         val current = mutableStateOf(anime)

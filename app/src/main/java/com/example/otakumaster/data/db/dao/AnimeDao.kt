@@ -81,6 +81,10 @@ interface AnimeDao {
     @Query("UPDATE anime SET title = :title WHERE id = :id AND isDeleted = 0")
     suspend fun editTitle(id: String, title: String): Int
 
+    // 观看进度仅更新 episode，避免旧实体覆盖其他字段。
+    @Query("UPDATE anime SET episode = :episode WHERE id = :id AND isDeleted = 0")
+    suspend fun updateEpisode(id: String, episode: Int): Int
+
     @Query("UPDATE anime SET description = :description WHERE id = :id AND isDeleted = 0")
     suspend fun editDescription(id: String, description: String): Int
 
@@ -116,6 +120,10 @@ interface AnimeDao {
     //查询所有在看的番剧信息
     @Query("SELECT * FROM anime WHERE currentStatus='watching' AND isDeleted=0 ")
     suspend fun getWatchingAnime():List<AnimeEntity>
+
+    // 观察数据库中的实际进度；无需每次点击后再开启一个可能乱序返回的查询。
+    @Query("SELECT * FROM anime WHERE currentStatus='watching' AND isDeleted=0 ")
+    fun observeWatchingAnime(): Flow<List<AnimeEntity>>
 
     @Query("SELECT COUNT(*) FROM anime WHERE isDeleted=0")
     suspend fun getAnimeCount(): Long

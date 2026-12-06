@@ -56,7 +56,7 @@ internal fun AnimeTraceHeader(count: Int, enabled: Boolean, onAdd: () -> Unit) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun AnimeTraceCard(item: AnimeTextEntryEntity, source: String, enabled: Boolean,
-                            onEdit: () -> Unit, onDelete: () -> Unit) {
+                            onEdit: () -> Unit, onDelete: () -> Unit, relatedTitle: String? = null) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     var menu by remember(item.id) { mutableStateOf(false) }
@@ -71,7 +71,7 @@ internal fun AnimeTraceCard(item: AnimeTextEntryEntity, source: String, enabled:
             point.y.roundToInt().coerceIn(0, (cardSize.height - 1).coerceAtLeast(0)))
         menu = true
     }
-    val copy = { copyTextToClipboard(context, if (source.isNotBlank()) "${item.content}   ——$source" else item.content) }
+    val copy = { copyTextToClipboard(context, buildAnimeTraceCopyText(item.content, source)) }
     // 恢复旧痕迹卡片：原 Card 形状、surface、20/10dp 内边距、正文 16sp、来源 14sp、时间 12sp。
     // 单击复制原格式，长按才弹出编辑/删除菜单；无显式更多按钮或水波纹。
     Box(contentAlignment = AbsoluteAlignment.TopLeft) {
@@ -100,8 +100,19 @@ internal fun AnimeTraceCard(item: AnimeTextEntryEntity, source: String, enabled:
                     if (source.isNotBlank()) Text("——$source", fontSize = 14.sp)
                 }
                 // 实际数据库没有痕迹类型字段；只展示真实时间与编辑标记，不虚构观看记录类型。
-                Text((if (item.isEdited == 1) "编辑于" else "") + formatDate(item.timeAt),
-                    fontSize = 12.sp, color = scheme.onSurfaceVariant)
+                val timeText = (if (item.isEdited == 1) "编辑于" else "") + formatDate(item.timeAt)
+                if (relatedTitle.isNullOrBlank()) {
+                    // 普通番剧详情保持 OTK-23 原有时间文字布局。
+                    Text(timeText, fontSize = 12.sp, color = scheme.onSurfaceVariant)
+                } else {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(timeText, modifier = Modifier.weight(1f, fill = false), fontSize = 12.sp,
+                            color = scheme.onSurfaceVariant)
+                        Spacer(Modifier.width(4.dp))
+                        Text("· $relatedTitle", modifier = Modifier.weight(1f), fontSize = 12.sp,
+                            color = scheme.onSurfaceVariant, softWrap = true)
+                    }
+                }
             }
         }
         // 用 1dp 锚点承载原中性色 DropdownMenu，坐标为卡片局部像素，不受 RTL 或双栏滚动偏移影响。
@@ -136,3 +147,7 @@ internal fun AnimeTraceDialogs(session: AnimeDetailSession, onSave: () -> Unit, 
             canConfirm = session.canAct, onCancel = session::closeTraceDelete, onConfirm = onDelete)
     }
 }
+
+/** 单击痕迹的统一复制格式；所属番剧标题等辅助元数据不会进入剪贴板。 */
+internal fun buildAnimeTraceCopyText(content: String, source: String): String =
+    if (source.isNotBlank()) "$content   ——$source" else content

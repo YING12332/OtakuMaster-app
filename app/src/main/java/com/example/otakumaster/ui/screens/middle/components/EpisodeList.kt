@@ -1,7 +1,6 @@
 package com.example.otakumaster.ui.screens.middle.components
 
 import android.annotation.SuppressLint
-import android.icu.text.ListFormatter.Width
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,12 +27,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,43 +39,46 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.otakumaster.OtakuMasterApp
 import com.example.otakumaster.data.db.entities.AnimeEntity
-import com.example.otakumaster.ui.theme.OtakuPrimary
-import com.example.otakumaster.utils.TimeUtils
-import com.example.otakumaster.utils.lightAndDarkColor
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collect
 
-@SuppressLint("UnusedBoxWithConstraintsScope")
 @Composable
-fun EpisodeList(
-
-) {
+fun EpisodeList() {
     val context = LocalContext.current
     val app = context.applicationContext as OtakuMasterApp
-    val animeRepo = app.animeRepository
-    val scope = rememberCoroutineScope()
+    val animeRepo = remember(app) { app.animeRepository }
+    val actions = app.episodeActions
 
     var animeWatchingList by remember { mutableStateOf<List<AnimeEntity>>(emptyList()) }
 
-    fun reloadWatchingAnime() {
-        scope.launch {
-            try {
-                val list = withContext(Dispatchers.IO) { animeRepo.getWatchingAnime() }
-                animeWatchingList = list
-            } catch (e: Exception) {
-                Toast.makeText(context, "获取计划失败", Toast.LENGTH_SHORT).show()
-            }
+    // Room Flow 统一发布数据库快照；连续点击不再各自查询并覆盖列表。
+    LaunchedEffect(animeRepo) {
+        try {
+            animeRepo.observeWatchingAnime().collect { animeWatchingList = it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Toast.makeText(context, "获取计划失败", Toast.LENGTH_SHORT).show()
         }
     }
-    LaunchedEffect(Unit) { reloadWatchingAnime() }
 
+    EpisodeListContent(animeWatchingList, actions::adjust, actions::complete)
+}
+
+/** 保留原有布局，业务事件由调用方统一处理；可独立验证按钮不会依赖旧集数。 */
+@SuppressLint("UnusedBoxWithConstraintsScope")
+@Composable
+internal fun EpisodeListContent(
+    animeWatchingList: List<AnimeEntity>,
+    onAdjust: (String, Int) -> Unit,
+    onComplete: (String) -> Unit
+) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(start = 20.dp, end = 20.dp)
     ) {
-        items(animeWatchingList) { item ->
+        items(animeWatchingList, key = { it.id }) { item ->
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -104,23 +104,7 @@ fun EpisodeList(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        TextButton(onClick = {
-                            scope.launch {
-                                try {
-                                    withContext(Dispatchers.IO){
-                                        animeRepo.changeStatus(
-                                            item.id,
-                                            "completed",
-                                            TimeUtils.nowTime()
-                                        )
-                                    }
-                                    Toast.makeText(context,"移动成功",Toast.LENGTH_SHORT).show()
-                                    reloadWatchingAnime()
-                                }catch (e:Exception){
-                                    Toast.makeText(context,"移动失败",Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        }) {
+                        TextButton(onClick = { onComplete(item.id) }) {
                             Text(text = "移动到看完")
                         }
                     }
@@ -139,17 +123,17 @@ fun EpisodeList(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            NumberButton(item.id, false, 25, item.episode,buttonWidth) { reloadWatchingAnime() }
-                            NumberButton(item.id, false, 5, item.episode,buttonWidth) { reloadWatchingAnime() }
-                            NumberButton(item.id, false, 1, item.episode,buttonWidth) { reloadWatchingAnime() }
+                            NumberButton(false, 25, buttonWidth) { onAdjust(item.id, it) }
+                            NumberButton(false, 5, buttonWidth) { onAdjust(item.id, it) }
+                            NumberButton(false, 1, buttonWidth) { onAdjust(item.id, it) }
                             Text(
                                 text = item.episode.toString(),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 18.sp
                             )
-                            NumberButton(item.id, true, 1, item.episode,buttonWidth) { reloadWatchingAnime() }
-                            NumberButton(item.id, true, 5, item.episode,buttonWidth) { reloadWatchingAnime() }
-                            NumberButton(item.id, true, 25, item.episode,buttonWidth) { reloadWatchingAnime() }
+                            NumberButton(true, 1, buttonWidth) { onAdjust(item.id, it) }
+                            NumberButton(true, 5, buttonWidth) { onAdjust(item.id, it) }
+                            NumberButton(true, 25, buttonWidth) { onAdjust(item.id, it) }
                         }
                     }
                 }
@@ -159,56 +143,21 @@ fun EpisodeList(
 }
 
 @Composable
-fun NumberButton(
-    animeId: String,
+private fun NumberButton(
     isAdd: Boolean,
     number: Int,
-    nowEpisode: Int?,
     buttonWidth: Dp,
-    onUpdateSuccess: () -> Unit
+    onAdjust: (Int) -> Unit
 ) {
-    val context = LocalContext.current
-    val app = context.applicationContext as OtakuMasterApp
-    val animeRepo = app.animeRepository
-    val scope = rememberCoroutineScope()
-    fun changeEpisode(animeId: String, toEpisode: Int) {
-        scope.launch {
-            try {
-                withContext(Dispatchers.IO) {
-                    animeRepo.changeEpisode(animeId, toEpisode)
-                }
-                onUpdateSuccess()
-            } catch (e: Exception) {
-                Toast.makeText(context, "修改失败", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .width(if(buttonWidth>50.dp) 50.dp else buttonWidth)
             .height(30.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(
-                MaterialTheme.colorScheme.primaryContainer
-            )
-            .clickable {
-                var episode: Int? = nowEpisode
-                if (episode != null) {
-                    if (isAdd) {
-                        episode += number
-                    } else {
-                        if (episode - number < 0) {
-                            Toast
-                                .makeText(context, "无法小于0", Toast.LENGTH_SHORT)
-                                .show()
-                        } else {
-                            episode -= number
-                        }
-                    }
-                }
-                episode?.let { changeEpisode(animeId, it) }
-            }
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            // 只提交这一次点击的相对增量，绝不使用组合时捕获的集数。
+            .clickable { onAdjust(if (isAdd) number else -number) }
     ) {
         Text(text = if (isAdd) "+$number" else "-$number", fontSize = 14.sp)
     }

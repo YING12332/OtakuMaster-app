@@ -26,7 +26,19 @@ android {
         }
     }
 
+    // 真机自动化测试统一使用独立的构建类型，避免 Gradle 测试清理误卸载日常使用的 App。
+    testBuildType = "instrumented"
+
     buildTypes {
+        create("instrumented") {
+            // 沿用 debug 的编译与签名配置，仅改变测试目标的应用 ID。
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".instrumented"
+
+            // 依赖模块没有 instrumented 构建类型时，优先使用 debug 版本。
+            matchingFallbacks += listOf("debug")
+        }
+
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -72,6 +84,11 @@ dependencies {
     androidTestImplementation(libs.androidx.ui.test.junit4)
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
+
+    // 自定义构建类型不会自动继承 debugImplementation 依赖。
+    // 本项目大量 Compose UI 测试使用 createComposeRule()，必须提供测试 Activity。
+    add("instrumentedImplementation", libs.androidx.ui.test.manifest)
+    add("instrumentedImplementation", libs.androidx.ui.tooling)
 
     // 👇 新增：Room（最小必需）
     implementation("androidx.room:room-runtime:2.6.1")

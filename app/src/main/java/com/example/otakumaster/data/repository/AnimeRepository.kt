@@ -15,6 +15,9 @@ import com.example.otakumaster.data.query.LibraryStatistics
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 
+/** 相对进度操作的实际结果，用于给用户准确反馈。 */
+enum class EpisodeAdjustmentResult { Updated, NotFound, NotRecorded, BelowZero, Overflow }
+
 /**
  * AnimeRepository：番剧主表的“业务入口”
  * 作用：把前端传来的 AnimeQueryParams 转成安全的 SQL（白名单），调用 AnimeDao.rawQueryList 执行查询；同时封装新增/更新/软删除/恢复/重复检查等操作。
@@ -39,6 +42,30 @@ class AnimeRepository(private val db: OtakuDatabase) {
     suspend fun getWatchingAnime():List<AnimeEntity>{
         return animeDao.getWatchingAnime()
     }
+    /** 持续读取在看作品的真实进度，Room 在写入后自动通知界面。 */
+    fun observeWatchingAnime(): Flow<List<AnimeEntity>> =
+        animeDao.observeWatchingAnime().distinctUntilChanged()
+
+    /**
+     * 相对调整集数：必须在同一个事务中读取最新集数并写入。
+     * 不信任点击时 UI 捕获的旧集数；仅修改进度字段。
+     * 减到负数时拒绝整个操作，保留原有规则；Long 防止 Int 加法溢出。
+     */
+    suspend fun adjustEpisode(animeId: String, delta: Int): EpisodeAdjustmentResult =
+        db.withTransaction {
+            val current = animeDao.getActiveById(animeId)
+                ?: return@withTransaction EpisodeAdjustmentResult.NotFound
+            val episode = current.episode
+                ?: return@withTransaction EpisodeAdjustmentResult.NotRecorded
+            val target = episode.toLong() + delta.toLong()
+            when {
+                target < 0L -> EpisodeAdjustmentResult.BelowZero
+                target > Int.MAX_VALUE.toLong() -> EpisodeAdjustmentResult.Overflow
+                animeDao.updateEpisode(animeId, target.toInt()) == 1 -> EpisodeAdjustmentResult.Updated
+                else -> EpisodeAdjustmentResult.NotFound
+            }
+        }
+
     /** 通过ID获取番剧信息*/
     suspend fun getById(animeId: String): AnimeEntity? {
         return animeDao.getById(animeId)
@@ -81,7 +108,7 @@ class AnimeRepository(private val db: OtakuDatabase) {
             SortDirection.DESC -> "DESC"
         }
 
-        sql.append(" ORDER BY ").append(orderBy).append(" ").append(direction)
+        sql.append(" ORDER BY ").append(orderBy).append(" ").append(direction).append(", id ASC")
 
         val query = SimpleSQLiteQuery(sql.toString(), args.toArray())
         return animeDao.rawQueryList(query)
@@ -239,7 +266,7 @@ class AnimeRepository(private val db: OtakuDatabase) {
             SortDirection.ASC -> "ASC"
             SortDirection.DESC -> "DESC"
         }
-        sql.append(" ORDER BY ").append(orderBy).append(" ").append(direction)
+        sql.append(" ORDER BY ").append(orderBy).append(" ").append(direction).append(", id ASC")
 
         // limit/offset：预留分页（可选）
         if (limit != null) {
