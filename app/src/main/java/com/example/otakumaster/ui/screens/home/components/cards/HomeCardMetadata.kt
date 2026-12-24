@@ -1,6 +1,7 @@
 package com.example.otakumaster.ui.screens.home.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,27 +39,30 @@ internal fun HomeCardMetadata(sub: String, isSeries: Boolean, listMode: Boolean,
         return
     }
     val details = remember(episode, tags, listMode) { homeCardDetails(episode, tags, listMode, false) }
+    val trailing = listMode && LocalHomeGlassCards.current
     // 状态先测量；附加内容只用剩余宽度、且不能增加这一行的高度。
     // grid 的标签与集数共享同一位置，不额外创建纵向标签行。
     if (details.episodeText == null && details.inlineTags.isEmpty()) {
-        Row(Modifier.fillMaxWidth().testTag("home_card_metadata"), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().testTag("home_card_metadata"), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = if (trailing) Arrangement.End else Arrangement.Start) {
             HomeCardStatusCapsule(sub)
         }
     } else {
         SubcomposeLayout(Modifier.fillMaxWidth().testTag("home_card_metadata")) { constraints ->
             val loose = constraints.copy(minWidth = 0, minHeight = 0)
             val status = subcompose("status") { HomeCardStatusCapsule(sub) }.single().measure(loose)
-            val remaining = (constraints.maxWidth - status.width).coerceAtLeast(0)
+            val gap = if (trailing) 6.dp.roundToPx() else 0
+            val remaining = (constraints.maxWidth - status.width - gap).coerceAtLeast(0)
             val extra = if (remaining > 0 && (details.episodeText != null || details.inlineTags.isNotEmpty())) {
                 subcompose("extra") {
-                    HomeCardExtraRow(details.episodeText, details.inlineTags, maxTags = 2, separator = true)
+                    HomeCardExtraRow(details.episodeText, details.inlineTags, maxTags = 2, separator = !trailing)
                 }.single().measure(loose.copy(maxWidth = remaining, maxHeight = status.height))
             } else null
             val width = if (constraints.hasBoundedWidth) constraints.maxWidth else status.width + (extra?.width ?: 0)
             val height = status.height.coerceIn(constraints.minHeight, constraints.maxHeight)
             layout(width, height) {
-                status.placeRelative(0, (height - status.height) / 2)
-                extra?.let { it.placeRelative(status.width, (height - it.height) / 2) }
+                status.placeRelative(if (trailing) width - status.width else 0, (height - status.height) / 2)
+                extra?.let { it.placeRelative(if (trailing) 0 else status.width, (height - it.height) / 2) }
             }
         }
     }
@@ -80,13 +84,22 @@ private fun HomeCardStatusCapsule(label: String) {
     // 上述是 R2 规则；R3 三种品牌状态直接共享顶部背景/文字色对，不再二次设置 alpha。
     // 弃番及未知状态由共享方法保留原来的 R2 配色。
     val palette = homeCardStatusCapsulePalette(tab)
+    val glass = LocalHomeGlassCards.current
+    val scheme = MaterialTheme.colorScheme
+    val ink = when (tab) {
+        AnimeStatusTab.WATCHING -> scheme.onPrimaryContainer
+        AnimeStatusTab.PLAN -> scheme.onSecondaryContainer
+        AnimeStatusTab.COMPLETED -> scheme.onTertiaryContainer
+        else -> scheme.onSurface
+    }
     Text(
         text = label,
         modifier = Modifier.testTag("home_card_status")
             .background(palette.background, CircleShape)
+            .then(if (glass) Modifier.border(.6.dp, ink.copy(alpha = .18f), CircleShape) else Modifier)
             .padding(horizontal = 8.dp, vertical = 2.dp),
         style = MaterialTheme.typography.bodySmall,
-        color = palette.foreground,
+        color = if (glass) ink else palette.foreground,
         maxLines = 1,
         softWrap = false,
         overflow = TextOverflow.Ellipsis

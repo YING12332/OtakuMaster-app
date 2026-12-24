@@ -35,6 +35,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.otakumaster.ui.theme.OtakuMasterTheme
+import com.example.otakumaster.core.GlassTuning
+import com.example.otakumaster.ui.screens.settings.CustomGlassDialog
+import com.example.otakumaster.ui.screens.settings.glassTuningSaver
 
 /** 只使用本地绘制的图形，拖动时不改变玻璃的位置。 */
 class GlassPreviewActivity : ComponentActivity() {
@@ -48,8 +51,17 @@ class GlassPreviewActivity : ComponentActivity() {
                 val bars = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)
                 enableEdgeToEdge(bars, bars)
             }
-            OtakuMasterTheme(darkTheme = dark, glassQuality = quality) {
-                GlassPreview(dark, quality, { dark = !dark }, { quality = it })
+            var tuning by rememberSaveable(stateSaver = glassTuningSaver) { mutableStateOf(GlassTuning.Full) }
+            var editing by rememberSaveable { mutableStateOf(false) }
+            OtakuMasterTheme(darkTheme = dark, glassQuality = quality, glassTuning = tuning) {
+                GlassPreview(dark, quality, { dark = !dark }) {
+                    if (it == GlassQuality.Custom) editing = true else quality = it
+                }
+                if (editing) CustomGlassDialog(tuning, onDismiss = { editing = false }) {
+                    tuning = it
+                    quality = it.quality
+                    editing = false
+                }
             }
         }
     }
@@ -130,6 +142,7 @@ private fun GlassPreview(
                                     GlassQuality.Off -> "关闭"
                                     GlassQuality.Standard -> "标准"
                                     GlassQuality.Full -> "完整"
+                                    GlassQuality.Custom -> "自定义"
                                 }
                                 Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape)
                                     .background(if (selected) ink else Color.Transparent)

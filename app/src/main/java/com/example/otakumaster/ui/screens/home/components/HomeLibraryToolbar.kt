@@ -22,7 +22,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.otakumaster.R
 import com.example.otakumaster.ui.screens.home.model.*
-import com.example.otakumaster.ui.theme.OtakuTheme
 import kotlinx.coroutines.launch
 
 /** 正式页面与交互 Preview 共用搜索、分类及工具栏。 */
@@ -80,7 +79,7 @@ fun HomeLibraryToolbar(
 ) {
     val toolsScroll = rememberScrollState()
     var sortExpanded by remember { mutableStateOf(false) }
-    val foreground = OtakuTheme.primaryForeground
+    val foreground = MaterialTheme.colorScheme.onPrimaryContainer
     val tabs: @Composable (Modifier) -> Unit = { tabsModifier ->
         HomeStatusCapsule(
             selectedTab = selectedTab,

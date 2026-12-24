@@ -34,6 +34,7 @@ import com.example.otakumaster.ui.screens.home.components.HomeRandomAnimeAction
 import com.example.otakumaster.ui.screens.home.components.HomeRandomAnimeDialog
 import com.example.otakumaster.ui.screens.home.model.HomeRandomSession
 import com.example.otakumaster.ui.screens.home.layout.HomeDualViewLayout
+import com.example.otakumaster.ui.screens.home.layout.HomeWallpaper
 import com.example.otakumaster.ui.screens.home.model.HomeLibraryDisplayMode
 import com.example.otakumaster.ui.screens.home.model.rememberHomeDualViewState
 import com.example.otakumaster.ui.screens.home.model.rememberHomeStatisticsState
@@ -41,7 +42,8 @@ import com.example.otakumaster.ui.screens.home.model.rememberHomeStatisticsState
 @Composable
 fun HomeScreen(
     navController: NavHostController,
-    homeEntry: NavBackStackEntry
+    homeEntry: NavBackStackEntry,
+    wallpaper: HomeWallpaper? = null
 ) {
     val app = LocalContext.current.applicationContext as OtakuMasterApp
     // 保持 Repository 实例稳定，避免 Compose 重组时
@@ -122,6 +124,7 @@ fun HomeScreen(
     }
 
     HomeDualViewLayout(
+        wallpaper = wallpaper,
         selectedView = homeState.selectedView,
         statistics = statistics,
         onViewChange = homeState::selectView,
@@ -154,7 +157,7 @@ fun HomeScreen(
                 browseState = homeState.categoryBrowseState,
                 onAnimeClick = { animeId -> navController.navigate(AppRoute.AnimeDetail.create(animeId)) },
                 onSeriesClick = { seriesId -> navController.navigate(AppRoute.SeriesDetail.create(seriesId)) },
-                // HomeScreenLayout 已统一处理横向边距，不再重复扣除。
+                // 边距由列表与浮层共享，二者使用同一套布局宽度。
                 gridSpacing = info.gridSpacing,
                 scrollableHeader = header,
                 pinnedControls = controls,

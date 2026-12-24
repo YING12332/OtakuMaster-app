@@ -6,7 +6,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -19,7 +19,7 @@ import com.example.otakumaster.ui.glass.*
 import com.example.otakumaster.ui.navigation.slider.OtakuNavigationSliderVisualConfig
 
 /** 浮动底栏覆盖的区域由滚动内容在末尾让出，最后一项仍可完全滚出底栏。 */
-internal val LocalBottomNavigationInset = staticCompositionLocalOf { 0.dp }
+internal val LocalBottomNavigationInset = compositionLocalOf { 0.dp }
 
 @Composable
 internal fun bottomBarHeight(config: OtakuNavigationSliderVisualConfig): Dp {

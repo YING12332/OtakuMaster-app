@@ -18,6 +18,9 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.effects.colorControls
+import com.kyant.backdrop.highlight.HighlightStyle
+import com.example.otakumaster.core.GlassParameter as Param
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
@@ -46,8 +49,10 @@ fun OtakuGlassSurface(
 ) {
     val source = LocalGlassSource.current
     val quality = if (source == null) GlassQuality.Off else LocalGlassQuality.current
-    val full = quality == GlassQuality.Full
+    val custom = quality == GlassQuality.Custom
+    val full = quality == GlassQuality.Full || custom
     val material = glassMaterial(style, quality)
+    val tuning = material.tuning
     val exported = if (exportSurface && quality != GlassQuality.Off) rememberLayerBackdrop() else null
     val surface = if (source == null || quality == GlassQuality.Off) {
         modifier.clip(shape).background(material.tint)
@@ -57,28 +62,55 @@ fun OtakuGlassSurface(
             shape = { shape },
             effects = effects@{
                 if (!size.isSpecified || size.isEmpty()) return@effects
-                vibrancy()
+                if (custom) colorControls(saturation = 1f + .5f * tuning.factor(Param.Saturation))
+                else vibrancy()
                 blur(material.blur.toPx())
                 // 限制小尺寸胶囊的折射区域，避免两侧镜头在中心交叠。
                 val height = minOf(material.lensHeight.toPx(), size.minDimension * .4f)
-                if (height > 0f) {
+                val refraction = minOf(material.refraction.toPx(), size.minDimension * .75f)
+                if (height > 0f && refraction > 0f) {
+                    if (custom && (tuning[Param.Depth] != 100 || tuning[Param.Dispersion] != 100)) {
+                        val originalPadding = padding
+                        try {
+                            adjustableLens(shape, height, refraction,
+                                tuning.factor(Param.Depth), tuning.factor(Param.Dispersion))
+                            return@effects
+                        } catch (_: IllegalArgumentException) {
+                            // 部分设备的着色器编译器可能拒绝自定义程序，回退到库内置镜头。
+                            padding = originalPadding
+                        }
+                    }
                     lens(
                         refractionHeight = height,
-                        refractionAmount = minOf(material.refraction.toPx(), size.minDimension * .75f),
-                        depthEffect = full,
-                        chromaticAberration = full
+                        refractionAmount = refraction,
+                        depthEffect = full && tuning[Param.Depth] > 0,
+                        chromaticAberration = full && tuning[Param.Dispersion] > 0
                     )
                 }
             },
-            highlight = { Highlight(width = material.highlightWidth, alpha = material.highlightAlpha) },
-            shadow = { Shadow(radius = 12.dp, color = material.shadow) },
+            highlight = if (material.highlightWidth > 0.dp && tuning[Param.Highlight] > 0) {
+                { Highlight(width = material.highlightWidth, alpha = material.highlightAlpha,
+                    blurRadius = material.highlightWidth * .5f * tuning.factor(Param.EdgeSoftness),
+                    style = HighlightStyle.Default(color = Color.White.copy(alpha = .5f * tuning.factor(Param.Highlight)))) }
+            } else null,
+            shadow = if (tuning[Param.Shadow] > 0 && tuning[Param.ShadowRadius] > 0) {
+                { Shadow(radius = 12.dp * tuning.factor(Param.ShadowRadius),
+                    offset = DpOffset(0.dp, 2.dp * tuning.factor(Param.ShadowOffset)),
+                    color = material.shadow.copy(alpha = material.shadow.alpha * tuning.factor(Param.Shadow))) }
+            } else null,
             innerShadow = if (material.innerShadow) {
-                { InnerShadow(radius = 5.dp, offset = DpOffset(0.dp, 2.dp), color = material.shadow) }
+                { InnerShadow(radius = 5.dp * tuning.factor(Param.InnerRadius),
+                    offset = DpOffset(0.dp, 2.dp * tuning.factor(Param.InnerOffset)),
+                    color = material.shadow.copy(alpha = material.shadow.alpha * tuning.factor(Param.InnerShadow))) }
             } else null,
             exportedBackdrop = exported,
             onDrawSurface = {
                 drawRect(material.tint)
-                if (full) drawRect(fullReflection)
+                if (full) {
+                    val reflection = tuning.factor(Param.Reflection)
+                    if (reflection > 0f) drawRect(fullReflection, alpha = reflection.coerceAtMost(1f))
+                    if (reflection > 1f) drawRect(fullReflection, alpha = reflection - 1f)
+                }
             }
         )
     }

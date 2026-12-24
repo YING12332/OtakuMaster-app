@@ -1,6 +1,12 @@
 package com.example.otakumaster.ui.screens.home.components
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
+import com.example.otakumaster.ui.glass.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -170,7 +176,11 @@ fun HomeSearchRow(
         )
 
     // 保留原有搜索框圆角设计。
-    val searchShape = RoundedCornerShape(32.dp)
+    val glass = LocalGlassSource.current != null
+    val searchShape = CircleShape
+    var focused by remember { mutableStateOf(false) }
+    val focus by animateFloatAsState(if (focused) 1f else 0f, label = "searchFocus")
+    val scheme = MaterialTheme.colorScheme
 
     // 将交互状态对象独立声明，
     // 避免在 Modifier 重载调用中产生参数匹配问题。
@@ -182,6 +192,8 @@ fun HomeSearchRow(
         MutableInteractionSource()
     }
 
+    val clearPressed by clearInteractionSource.collectIsPressedAsState()
+    val clearScale by animateFloatAsState(if (clearPressed) .83f else 1f, label = "clearPress")
     Row(
 
         modifier = modifier // 使用 HomeScreen 传回的 modifier
@@ -229,6 +241,7 @@ fun HomeSearchRow(
                 // 搜索框使用剩余可用宽度，
                 // 不挤占右侧添加操作区域。
                 .weight(1f)
+                .onFocusChanged { focused = it.isFocused }
                 .testTag("home_search_input")
 
                 .heightIn(min = 40.dp),
@@ -239,165 +252,157 @@ fun HomeSearchRow(
 
             decorationBox = { innerTextField ->
 
-                Row(
+                HomeSearchGlass(Modifier.fillMaxWidth(), glass) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                            .clip(searchShape)
+                            .background(scheme.surface.copy(alpha = when {
+                                !glass -> 0f
+                                query.isNotEmpty() -> .78f
+                                else -> .40f
+                            }))
+                            .border(
+                                width = (1f + focus * .6f).dp,
+                                color = androidx.compose.ui.graphics.lerp(
+                                    if (glass) scheme.outlineVariant.copy(alpha = .60f) else scheme.onSurfaceVariant,
+                                    scheme.primary, focus
+                                ),
+                                shape = searchShape
+                            ).padding(start = 14.dp)
+                    ) {
+                        Icon(
 
-                    verticalAlignment =
-                        Alignment.CenterVertically,
+                            painter = painterResource(
+                                id = R.drawable.ic_search
+                            ),
 
-                    modifier = Modifier
+                            // 搜索图标不承担独立点击操作，
+                            // 因此不额外创建重复的操作语义。
+                            contentDescription = null,
 
-                        .fillMaxWidth()
+                            modifier = Modifier.size(18.dp),
 
-                        .heightIn(min = 40.dp)
-
-                        .clip(searchShape)
-
-                        .border(
-
-                            width = 1.dp,
-
-                            color =
+                            tint =
                                 MaterialTheme
                                     .colorScheme
-                                    .onSurfaceVariant,
-
-                            shape = searchShape
+                                    .onSurfaceVariant
                         )
 
-                        .padding(start = 10.dp)
+                        Spacer(
+                            modifier = Modifier.width(8.dp)
+                        )
 
-                ) {
-
-                    Icon(
-
-                        painter = painterResource(
-                            id = R.drawable.ic_search
-                        ),
-
-                        // 搜索图标不承担独立点击操作，
-                        // 因此不额外创建重复的操作语义。
-                        contentDescription = null,
-
-                        modifier = Modifier.size(18.dp),
-
-                        tint =
-                            MaterialTheme
-                                .colorScheme
-                                .onSurfaceVariant
-                    )
-
-                    Spacer(
-                        modifier = Modifier.width(8.dp)
-                    )
-
-                    Box(
-
-                        modifier = Modifier
-
-                            .weight(1f)
-
-                            // 输入区域可以根据字体自然增高，
-                            // 不再强制填满一个固定高度的父容器。
-                            .padding(vertical = 4.dp),
-
-                        contentAlignment =
-                            Alignment.CenterStart
-
-                    ) {
-
-                        if (query.isEmpty()) {
-
-                            Text(
-
-                                text = "搜索番剧名称…",
-
-                                style = inputTextStyle,
-
-                                color =
-                                    MaterialTheme
-                                        .colorScheme
-                                        .onSurfaceVariant,
-
-                                maxLines = 1,
-
-                                softWrap = false,
-
-                                overflow =
-                                    TextOverflow.Ellipsis
-                            )
-                        }
-
-                        innerTextField()
-                    }
-
-                    if (query.isNotEmpty()) {
-
-                        /**
-                         * 清空搜索按钮。
-                         *
-                         * 原有图标尺寸保持为 14.dp，
-                         * 但将操作区域扩大至 48.dp。
-                         *
-                         * 不使用额外的矩形按压效果。
-                         */
                         Box(
 
                             modifier = Modifier
 
-                                .size(40.dp)
+                                .weight(1f)
 
-                                .clip(
-                                    RoundedCornerShape(24.dp)
-                                )
-
-                                .clickable(
-
-                                    interactionSource =
-                                        clearInteractionSource,
-
-                                    indication = null,
-
-                                    role = Role.Button,
-
-                                    onClickLabel = "清空搜索",
-
-                                    onClick = {
-                                        fieldValue = TextFieldValue("")
-                                        onQueryChange("")
-                                    }
-                                ),
+                                // 输入区域可以根据字体自然增高，
+                                // 不再强制填满一个固定高度的父容器。
+                                .padding(vertical = 4.dp),
 
                             contentAlignment =
-                                Alignment.Center
+                                Alignment.CenterStart
 
                         ) {
 
-                            Icon(
+                            if (query.isEmpty()) {
 
-                                painter = painterResource(
-                                    id = R.drawable.ic_text_clean
-                                ),
+                                Text(
 
-                                contentDescription = "清空",
+                                    text = "搜索番剧名称…",
 
-                                modifier = Modifier.size(14.dp),
+                                    style = inputTextStyle,
 
-                                tint =
-                                    MaterialTheme
-                                        .colorScheme
-                                        .onSurfaceVariant
-                            )
+                                    color =
+                                        MaterialTheme
+                                            .colorScheme
+                                            .onSurfaceVariant,
+
+                                    maxLines = 1,
+
+                                    softWrap = false,
+
+                                    overflow =
+                                        TextOverflow.Ellipsis
+                                )
+                            }
+
+                            innerTextField()
                         }
 
-                    } else {
+                        if (query.isNotEmpty()) {
 
-                        // ✅ 保持右侧占位，布局更稳定（可选）。
-                        //
-                        // 保留原有设计意图，
-                        // 避免搜索文字变化时输入区域明显跳动。
-                        Spacer(
-                            modifier = Modifier.width(40.dp)
-                        )
+                            /**
+                             * 清空搜索按钮。
+                             *
+                             * 原有图标尺寸保持为 14.dp，
+                             * 但将操作区域扩大至 48.dp。
+                             *
+                             * 不使用额外的矩形按压效果。
+                             */
+                            Box(
+
+                                modifier = Modifier
+
+                                    .size(40.dp)
+
+                                    .graphicsLayer { scaleX = clearScale; scaleY = clearScale }
+                                    .clip(
+                                        RoundedCornerShape(24.dp)
+                                    )
+
+                                    .clickable(
+
+                                        interactionSource =
+                                            clearInteractionSource,
+
+                                        indication = null,
+
+                                        role = Role.Button,
+
+                                        onClickLabel = "清空搜索",
+
+                                        onClick = {
+                                            fieldValue = TextFieldValue("")
+                                            onQueryChange("")
+                                        }
+                                    ),
+
+                                contentAlignment =
+                                    Alignment.Center
+
+                            ) {
+
+                                Icon(
+
+                                    painter = painterResource(
+                                        id = R.drawable.ic_text_clean
+                                    ),
+
+                                    contentDescription = "清空",
+
+                                    modifier = Modifier.size(14.dp),
+
+                                    tint =
+                                        MaterialTheme
+                                            .colorScheme
+                                            .onSurfaceVariant
+                                )
+                            }
+
+                        } else {
+
+                            // ✅ 保持右侧占位，布局更稳定（可选）。
+                            //
+                            // 保留原有设计意图，
+                            // 避免搜索文字变化时输入区域明显跳动。
+                            Spacer(
+                                modifier = Modifier.width(40.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -418,60 +423,21 @@ fun HomeSearchRow(
          */
         Box {
 
-            Box(
-
-                modifier = Modifier
-
-                    .size(40.dp)
-
-                    .clip(
-                        RoundedCornerShape(18.dp)
-                    )
-
-                    .clickable(
-
-                        interactionSource =
-                            addInteractionSource,
-
-                        indication = null,
-
-                        role = Role.Button,
-
-                        onClickLabel = "添加",
-
-                        onClick = {
-
-                            // 点击 + ：旋转 + 打开菜单。
-                            //
-                            // 旋转动画直接跟随菜单状态，
-                            // 不再独立维护 rotated。
-                            addMenuExpanded = true
-                        }
-                    ),
-
-                contentAlignment = Alignment.Center
-
-            ) {
-
-                Icon(
-
-                    painter = painterResource(
-                        id = R.drawable.ic_add
-                    ),
-
-                    contentDescription = "添加",
-
-                    tint =
-                        MaterialTheme
-                            .colorScheme
-                            .onSurfaceVariant,
-
-                    modifier = Modifier
-
-                        .size(24.dp)
-
-                        .rotate(rotation)
-                )
+            HomeSearchGlass(Modifier.size(44.dp), glass, clear = true) {
+                Box(
+                    modifier = Modifier.size(44.dp).clip(CircleShape)
+                        .clickable(
+                            interactionSource = addInteractionSource,
+                            indication = androidx.compose.foundation.LocalIndication.current,
+                            role = Role.Button,
+                            onClickLabel = "添加",
+                            onClick = { addMenuExpanded = true }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(painterResource(R.drawable.ic_add), "添加",
+                            tint = scheme.onSurface, modifier = Modifier.size(24.dp).rotate(rotation))
+                }
             }
 
             DropdownMenu(
@@ -485,14 +451,10 @@ fun HomeSearchRow(
                     addMenuExpanded = false
                 },
 
-                modifier = Modifier
-
-                    .background(
-                        color =
-                            MaterialTheme
-                                .colorScheme
-                                .surface
-                    )
+                shape = RoundedCornerShape(22.dp),
+                containerColor = scheme.surface,
+                shadowElevation = 8.dp,
+                border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = .55f))
 
                 // 不再使用固定 100.dp 宽度。
                 //
@@ -633,3 +595,15 @@ fun HomeSearchRow(
                     .rotate(rotation)
             )
         }*/
+
+@Composable
+private fun HomeSearchGlass(
+    modifier: Modifier, glass: Boolean, clear: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    if (glass) {
+        OtakuGlassSurface(modifier, if (clear) GlassStyle.Clear else GlassStyle.Regular, CircleShape) {
+            content()
+        }
+    } else Box(modifier) { content() }
+}

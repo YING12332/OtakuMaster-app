@@ -60,7 +60,7 @@ class HomeSearchResult internal constructor(
     val categoryCount: Int,
     val animeCount: Int,
     val groupCount: Int,
-    // OTK-11：保留原分组计数供兼容调用；首页系列统计仅计有效系列。
+    // 首页显示 groupCount（非空系列 + 独立番剧），seriesCount 仅计实际关联的系列。
     val seriesCount: Int = items.mapNotNull {
         when (it) {
             is HomeSearchItem.Series -> it.seriesId

@@ -17,9 +17,11 @@ import kotlinx.coroutines.flow.Flow
 private const val HOME_LIBRARY_STATISTICS_SQL = """
     SELECT COUNT(*) AS animeCount,
            COUNT(CASE WHEN currentStatus = 'watching' THEN 1 END) AS watchingCount,
-           (SELECT COUNT(*) FROM anime_series WHERE isDeleted = 0) AS seriesCount,
+           COUNT(DISTINCT s.id) + COUNT(CASE WHEN s.id IS NULL THEN 1 END) AS seriesCount,
            COUNT(CASE WHEN currentStatus = 'plan' THEN 1 END) AS planCount
-    FROM anime WHERE isDeleted = 0
+    FROM anime a
+    LEFT JOIN anime_series s ON a.seriesId = s.id AND s.isDeleted = 0
+    WHERE a.isDeleted = 0
 """
 
 // OTK-09 D1：只读投影，同时观察番剧、系列及状态事件。

@@ -17,6 +17,12 @@ interface PersonalizationSettingDao {
     @Upsert
     suspend fun upsert(setting: PersonalizationSettingEntity)
 
+    @Query("SELECT * FROM personalization_settings WHERE `key` IN (:keys)")
+    fun observeSettings(keys: List<String>): Flow<List<PersonalizationSettingEntity>>
+
+    @Upsert
+    suspend fun upsertAll(settings: List<PersonalizationSettingEntity>)
+
     @Query("DELETE FROM personalization_settings WHERE `key` = :key")
     suspend fun remove(key: String)
 }

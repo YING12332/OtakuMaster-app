@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.otakumaster.OtakuMasterApp
 import com.example.otakumaster.core.GlassQuality
+import com.example.otakumaster.core.GlassTuning
 import com.example.otakumaster.core.ThemeMode
 import com.example.otakumaster.data.repository.PersonalizationRepository
 import kotlinx.coroutines.CancellationException
@@ -19,7 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-data class Appearance(val mode: ThemeMode, val quality: GlassQuality)
+data class Appearance(val mode: ThemeMode, val quality: GlassQuality, val tuning: GlassTuning = GlassTuning.Full)
 
 /** 使用 Activity 的生命周期，返回上一页或旋转时不会取消正在保存的选择。 */
 class AppearanceViewModel(application: Application) : AndroidViewModel(application) {
@@ -27,7 +28,9 @@ class AppearanceViewModel(application: Application) : AndroidViewModel(applicati
     private val repository = app.personalizationRepository
     private val writes = Mutex()
 
-    val appearance = combine(repository.themeMode, repository.glassQuality, ::Appearance)
+    val appearance = combine(repository.themeMode, repository.glassProfile) { mode, glass ->
+        Appearance(mode, glass.quality, glass.tuning)
+    }
         .distinctUntilChanged()
         .catch { error ->
             Log.e("Appearance", "读取外观设置失败", error)
@@ -37,6 +40,7 @@ class AppearanceViewModel(application: Application) : AndroidViewModel(applicati
 
     fun setMode(mode: ThemeMode) = save { setThemeMode(mode) }
     fun setQuality(quality: GlassQuality) = save { setGlassQuality(quality) }
+    fun applyCustom(tuning: GlassTuning) = save { saveCustomGlass(tuning) }
 
     private fun save(change: suspend PersonalizationRepository.() -> Unit) {
         viewModelScope.launch {

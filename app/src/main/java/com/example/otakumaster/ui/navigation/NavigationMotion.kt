@@ -11,6 +11,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.Immutable
 import androidx.navigation.NavBackStackEntry
 import kotlin.math.roundToInt
@@ -102,7 +104,8 @@ data class OtakuNavigationMotionConfig(
     /**
      * 下层背景页面的轻微位移比例。
      */
-    val backgroundSlideFraction: Float = 0.04f
+    val backgroundSlideFraction: Float = 0.04f,
+    val verticalTabs: Boolean = false
 
 ) {
 
@@ -456,6 +459,11 @@ fun createNavigationEnterTransition(
                 0f
         }
 
+    if (motion.topLevelTransition && config.verticalTabs) {
+        return fadeTransition + slideInVertically(tween(durationMillis, easing = LinearOutSlowInEasing)) {
+            (it * fraction * directionMultiplier).roundToInt()
+        }
+    }
     val slideTransition =
         slideInHorizontally(
 
@@ -560,6 +568,11 @@ fun createNavigationExitTransition(
                 0f
         }
 
+    if (motion.topLevelTransition && config.verticalTabs) {
+        return fadeTransition + slideOutVertically(tween(durationMillis, easing = FastOutSlowInEasing)) {
+            (it * fraction * directionMultiplier).roundToInt()
+        }
+    }
     val slideTransition =
         slideOutHorizontally(
 

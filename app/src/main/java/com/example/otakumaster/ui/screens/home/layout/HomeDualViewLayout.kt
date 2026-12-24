@@ -10,11 +10,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.example.otakumaster.ui.screens.home.components.HomeTopRegion
 import com.example.otakumaster.ui.screens.home.model.HomeStatisticsState
 import com.example.otakumaster.ui.screens.home.model.HomeView
+
+internal val LocalHomeFeedPadding = compositionLocalOf { 0.dp }
 
 /**
  * D6/E 原先按可用高度选择固定或滚动共享头部。
@@ -28,6 +33,7 @@ fun HomeDualViewLayout(
     statistics: HomeStatisticsState,
     onViewChange: (HomeView) -> Unit,
     modifier: Modifier = Modifier,
+    wallpaper: HomeWallpaper? = null,
     onRetryStatistics: (() -> Unit)? = null,
     libraryControls: @Composable (HomeLayoutInfo) -> Unit,
     libraryContent: @Composable (HomeLayoutInfo, @Composable () -> Unit, @Composable () -> Unit) -> Unit,
@@ -37,8 +43,8 @@ fun HomeDualViewLayout(
     val available = memoriesContent != null
     val effectiveView = if (available) selectedView else HomeView.Library
     val config = remember(available) { homeSharedHeaderConfig(available) }
-    // HomeScreenLayout 只负责有限宽高、背景、居中与水平边距；本次不使用它的固定头部插槽。
-    HomeScreenLayout(modifier = modifier, config = config, forceScrollableHeader = true) { info, _ ->
+    HomeScreenLayout(modifier = modifier, config = config, forceScrollableHeader = true,
+        wallpaper = wallpaper, feedOwnsPadding = effectiveView == HomeView.Library) { info, _ ->
         val sharedHeader: @Composable () -> Unit = {
             Box(Modifier.fillMaxWidth().padding(bottom = info.sectionSpacing)) {
                 HomeTopRegion(statistics, effectiveView, onViewChange, available,
@@ -53,7 +59,9 @@ fun HomeDualViewLayout(
                 memoriesContent(info, sharedHeader)
             } else {
                 // 分开的 slot：调用方必须分别创建普通 item 和 stickyHeader。
-                libraryContent(info, sharedHeader) { libraryControls(info) }
+                CompositionLocalProvider(LocalHomeFeedPadding provides info.horizontalPadding) {
+                    libraryContent(info, sharedHeader) { libraryControls(info) }
+                }
             }
         }
     }

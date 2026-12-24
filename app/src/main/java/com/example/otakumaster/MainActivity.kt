@@ -80,7 +80,7 @@ class MainActivity : ComponentActivity() {
                 val bars = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)
                 enableEdgeToEdge(bars, bars)
             }
-            OtakuMasterTheme(darkTheme = dark, glassQuality = appearance.quality) {
+            OtakuMasterTheme(darkTheme = dark, glassQuality = appearance.quality, glassTuning = appearance.tuning) {
                 MainApp(settings)
             }
         }
@@ -650,10 +650,11 @@ private fun MainApp(settings: AppearanceViewModel) {
         sliderState = sliderState,
         // 系统安全区域统一由框架消费，不再在 NavHost 或旧底栏重复添加。
         applyWindowInsets = true
-    ) {
+    ) { scaffold ->
         AppNavHost(
             navController = navController,
             settings = settings,
+            verticalTabs = scaffold.isRailNavigation,
             modifier = Modifier.fillMaxSize()
         )
     }

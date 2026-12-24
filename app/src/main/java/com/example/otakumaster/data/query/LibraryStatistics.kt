@@ -4,7 +4,7 @@ package com.example.otakumaster.data.query
  * 全库统计只读投影，不是 Room 实体，不新增数据库表。
  * animeCount：全部未软删除番剧（含弃番）。
  * watchingCount：当前状态为 watching 的未软删除番剧。
- * seriesCount：全部未软删除系列（包括尚未关联番剧的空系列）。
+ * seriesCount：至少包含一部有效番剧的系列数，加上未关联有效系列的番剧数。
  * planCount：当前状态为 plan 的未软删除番剧（想看），与在看互斥。
  * SQL COUNT 使用 Long，不将查询失败替换为 0。
  */

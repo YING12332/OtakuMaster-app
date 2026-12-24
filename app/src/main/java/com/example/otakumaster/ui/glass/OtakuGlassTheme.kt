@@ -8,12 +8,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.otakumaster.ui.theme.isOtakuInDarkTheme
+import com.example.otakumaster.core.GlassTuning
+import com.example.otakumaster.core.GlassParameter.*
 
 /** 材质决定透光程度，质量决定需要执行哪些绘制操作。 */
 enum class GlassStyle { Clear, Regular, Frosted }
 typealias GlassQuality = com.example.otakumaster.core.GlassQuality
 
 internal val LocalGlassQuality = staticCompositionLocalOf { GlassQuality.Standard }
+internal val LocalGlassTuning = staticCompositionLocalOf { GlassTuning.Full }
 
 @Immutable
 internal data class GlassMaterial(
@@ -24,15 +27,34 @@ internal data class GlassMaterial(
     val highlightWidth: Dp,
     val highlightAlpha: Float,
     val shadow: Color,
-    val innerShadow: Boolean
+    val innerShadow: Boolean,
+    val tuning: GlassTuning = GlassTuning.Full
 )
 
 internal fun resolveGlassMaterial(
     style: GlassStyle,
     quality: GlassQuality,
     dark: Boolean,
-    surface: Color
+    surface: Color,
+    tuning: GlassTuning = GlassTuning.Full
 ): GlassMaterial {
+    if (quality == GlassQuality.Custom) {
+        if (tuning.quality == GlassQuality.Off) return resolveGlassMaterial(style, GlassQuality.Off, dark, surface)
+        val base = resolveGlassMaterial(style, GlassQuality.Full, dark, surface)
+        val transparency = tuning.factor(Transparency)
+        // 在完整档两侧分别插值，不透明 → 当前材质 → 全透明。
+        val opacity = if (transparency <= 1f) 1f - transparency * (1f - base.tint.alpha)
+            else base.tint.alpha * (2f - transparency)
+        return base.copy(
+            blur = base.blur * tuning.factor(Blur),
+            lensHeight = base.lensHeight * tuning.factor(LensHeight),
+            refraction = base.refraction * tuning.factor(Refraction),
+            tint = surface.copy(alpha = opacity),
+            highlightWidth = base.highlightWidth * tuning.factor(EdgeWidth),
+            innerShadow = tuning[InnerShadow] > 0 && tuning[InnerRadius] > 0,
+            tuning = tuning
+        )
+    }
     val full = quality == GlassQuality.Full
     val disabled = quality == GlassQuality.Off
     // 完整档保留更多背景细节，让边缘折射和色散在拖动时仍然可见。
@@ -73,4 +95,5 @@ internal fun resolveGlassMaterial(
 
 @Composable
 internal fun glassMaterial(style: GlassStyle, quality: GlassQuality): GlassMaterial =
-    resolveGlassMaterial(style, quality, isOtakuInDarkTheme(), MaterialTheme.colorScheme.surface)
+    resolveGlassMaterial(style, quality, isOtakuInDarkTheme(), MaterialTheme.colorScheme.surface,
+        LocalGlassTuning.current)

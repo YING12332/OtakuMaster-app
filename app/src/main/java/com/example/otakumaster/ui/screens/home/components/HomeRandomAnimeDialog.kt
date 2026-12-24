@@ -44,7 +44,7 @@ internal fun HomeRandomAnimeDialog(
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(modifier = Modifier.size(width, height).testTag("home_random_dialog"),
             shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 3.dp) {
+            shadowElevation = 3.dp) {
             Column(Modifier.fillMaxSize().padding(horizontal = padding, vertical = 12.dp)) {
                 Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("随机番剧", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,

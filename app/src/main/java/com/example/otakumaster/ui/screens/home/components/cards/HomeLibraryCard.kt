@@ -5,6 +5,13 @@ import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.border
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,7 +19,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.surfaceColorAtElevation
+import androidx.compose.ui.draw.shadow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -53,14 +60,30 @@ internal fun HomeTextCard(
     onSeriesDetail: (() -> Unit)? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val glass = LocalHomeGlassCards.current
+    val scheme = MaterialTheme.colorScheme
+    val radius = if (glass) 22.dp else 15.dp
+    val shape = RoundedCornerShape(radius)
+    // 卡片仅用渐变与边缘高光，不创建独立的背景采样层。
+    val finish = if (glass) {
+        val pressed by interactionSource.collectIsPressedAsState()
+        val scale = animateFloatAsState(if (pressed) .974f else 1f, label = "homeCardPress")
+        val rim = remember(scheme) {
+            Brush.linearGradient(listOf(Color.White.copy(alpha = .58f),
+                scheme.outlineVariant.copy(alpha = .3f), scheme.primary.copy(alpha = .16f)))
+        }
+        Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+            .border(.8.dp, rim, shape)
+    } else Modifier.shadow(1.dp, shape, clip = false)
     ElevatedCard(
-        shape = RoundedCornerShape(15.dp),
-        // 保留升级前 1dp 阴影卡片的主题色叠加，避免新版默认容器色改变番剧库底色。
+        shape = shape,
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp)
+            containerColor = if (glass) scheme.surface.copy(alpha = .78f) else scheme.surface,
+            contentColor = scheme.onSurface
         ),
-        modifier = Modifier.fillMaxWidth()
-            .then(if (expanded) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(15.dp)) else Modifier)
+        modifier = Modifier.fillMaxWidth().then(finish)
+            .then(if (expanded) Modifier.border(1.5.dp, scheme.primary, shape) else Modifier)
             .testTag("home_item_${if (isSeries) "series" else "anime"}_$stableKey")
             // 原方案：.clickable { onClick() }；保留 combinedClickable 以支持长按复制。
             .combinedClickable(
@@ -82,7 +105,7 @@ internal fun HomeTextCard(
                     OtakuAnimeCover(title = title, stableKey = stableKey,
                         format = OtakuCoverFormat.Portrait,
                         coverType = if (isSeries) OtakuCoverType.Series else OtakuCoverType.Anime,
-                        modifier = Modifier.width(coverWidth), shape = RoundedCornerShape(10.dp))
+                        modifier = Modifier.width(coverWidth), shape = RoundedCornerShape(if (glass) 14.dp else 10.dp))
                     HomeCardInformation(title, sub, isSeries, Modifier.weight(1f), compact = true, highlights = highlights, episode = episode, tags = tags, seriesInfo = seriesInfo)
                     if (onSeriesDetail != null) HomeSeriesCardActions(expanded, enabled, onSeriesDetail)
                 }
@@ -101,8 +124,8 @@ internal fun HomeTextCard(
                     OtakuCoverType.Anime,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(
-                    topStart = 15.dp,
-                    topEnd = 15.dp,
+                    topStart = radius,
+                    topEnd = radius,
                     bottomStart = 0.dp,
                     bottomEnd = 0.dp
                 ),
@@ -130,7 +153,9 @@ internal fun HomeTextCard(
             title = title,
             sub = sub,
             isSeries = isSeries,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().then(if (glass) Modifier.background(
+                Brush.verticalGradient(listOf(scheme.surfaceContainerLow.copy(alpha = .24f), scheme.surface.copy(alpha = .36f)))
+            ) else Modifier),
             highlights = highlights,
             episode = episode,
             tags = tags,

@@ -10,5 +10,6 @@ enum class ThemeMode(val storedValue: String) {
 enum class GlassQuality(val storedValue: String) {
     Off("off"),
     Standard("standard"),
-    Full("full")
+    Full("full"),
+    Custom("custom")
 }

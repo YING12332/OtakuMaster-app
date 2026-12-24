@@ -13,6 +13,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import com.example.otakumaster.ui.glass.GlassQuality
 import com.example.otakumaster.ui.glass.LocalGlassQuality
+import com.example.otakumaster.ui.glass.LocalGlassTuning
+import com.example.otakumaster.core.GlassTuning
 
 /**
  * 当前 OtakuMaster 实际使用的深浅色主题状态。
@@ -158,6 +160,7 @@ fun OtakuMasterTheme(
     // 保留该参数，方便后续按需启用 Android 系统动态取色。
     dynamicColor: Boolean = false,
     glassQuality: GlassQuality = LocalGlassQuality.current,
+    glassTuning: GlassTuning = LocalGlassTuning.current,
 
     content: @Composable () -> Unit
 ) {
@@ -179,7 +182,8 @@ fun OtakuMasterTheme(
 
     CompositionLocalProvider(
         LocalOtakuDarkTheme provides darkTheme,
-        LocalGlassQuality provides glassQuality
+        LocalGlassQuality provides if (glassQuality == GlassQuality.Custom) glassTuning.quality else glassQuality,
+        LocalGlassTuning provides glassTuning
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

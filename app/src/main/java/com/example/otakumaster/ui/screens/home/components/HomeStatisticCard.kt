@@ -1,5 +1,7 @@
 package com.example.otakumaster.ui.screens.home.components
 
+import com.example.otakumaster.ui.glass.LocalGlassSource
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -32,8 +34,9 @@ fun HomeStatisticCard(
     val shape = RoundedCornerShape(if (dense) 12.dp else 16.dp)
     val style = if (dense) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall
     val surface = MaterialTheme.colorScheme.surface
-    val cardModifier = modifier.background(surface.copy(alpha = .88f), shape)
-        .border(1.dp, accent.copy(alpha = .20f), shape)
+    val glass = dense && LocalGlassSource.current != null
+    val cardModifier = modifier.background(surface.copy(alpha = if (glass) .50f else .88f), shape)
+        .border(1.dp, if (glass) surface.copy(alpha = .42f) else accent.copy(alpha = .20f), shape)
         .clearAndSetSemantics { contentDescription = "$label：${value?.toString() ?: unknownDescription}" }
         .padding(horizontal = if (dense) 6.dp else 12.dp, vertical = if (dense) 4.dp else 10.dp)
     val labelContent: @Composable () -> Unit = {

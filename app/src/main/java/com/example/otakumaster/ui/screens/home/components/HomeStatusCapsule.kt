@@ -1,5 +1,9 @@
 package com.example.otakumaster.ui.screens.home.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import com.example.otakumaster.ui.glass.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -71,7 +75,8 @@ fun HomeStatusCapsule(
         val density = LocalDensity.current
         val labelHeight = with(density) { labelStyle.lineHeight.toDp() }
         val minItemWidth = maxOf(48.dp, with(density) { (labelStyle.fontSize * 2).toDp() } + 16.dp)
-        val trackHeight = maxOf(32.dp, labelHeight + 12.dp)
+        val glass = LocalGlassSource.current != null
+        val trackHeight = maxOf(if (glass) 38.dp else 32.dp, labelHeight + 12.dp)
         val sliderHeight = trackHeight - 6.dp
         val touchHeight = maxOf(48.dp, trackHeight + 4.dp)
         val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
@@ -142,21 +147,42 @@ fun HomeStatusCapsule(
             Box(Modifier.fillMaxSize().then(if (enabled) Modifier.homeStatusCapsuleGesture(scope, state, geometry, scroll,
                 viewport.toFloat(), sliderTop, sliderHeightPx, edgeZone, edgeVelocity, physics,
                 animationEnabled, onTargetSelected = { latestSubmit(it) }) else Modifier)) {
-                // 视觉外框固定，裁剪仅作用于 32dp 的绘制层，不缩小 48dp 的点击层。
-                Box(Modifier.align(Alignment.Center).fillMaxWidth().height(trackHeight)
-                    .shadow(1.dp, CircleShape, clip = false).clip(CircleShape)
-                    .background(trackColor).border(.5.dp, scheme.outlineVariant, CircleShape)) {
-                    Box(Modifier.align(Alignment.CenterStart).absoluteOffset {
+                // 视觉层独立于文字与手势。只导出轨道表面，滑块永远不会采样到自身。
+                val track = Modifier.align(Alignment.Center).fillMaxWidth().height(trackHeight)
+                val thumb = Modifier.align(Alignment.CenterStart).absoluteOffset {
                         IntOffset((state.offsetPx(geometry) - scroll.value).roundToInt(), 0)
-                    }.size(itemWidth, sliderHeight).shadow(1.dp, CircleShape, clip = false)
-                        .background(sliderColor, CircleShape))
+                }.size(itemWidth, sliderHeight)
+                if (glass) {
+                    val stretch by animateFloatAsState(
+                        if (animationEnabled && state.isDragging) 1.08f else 1f, label = "tabStretch"
+                    )
+                    OtakuGlassSurface(track, GlassStyle.Regular, CircleShape, exportSurface = true) {
+                        Box(Modifier.fillMaxSize().background(scheme.surface.copy(alpha = .53f)))
+                        OtakuGlassSurface(thumb.graphicsLayer {
+                            scaleX = stretch
+                            scaleY = 1f / stretch
+                        }, GlassStyle.Clear, CircleShape) {
+                            Box(Modifier.fillMaxSize().background(sliderColor.copy(alpha = .76f)))
+                        }
+                    }
+                } else {
+                    Box(track.shadow(1.dp, CircleShape, clip = false).clip(CircleShape)
+                        .background(trackColor).border(.5.dp, scheme.outlineVariant, CircleShape)) {
+                        Box(thumb.shadow(1.dp, CircleShape, clip = false).background(sliderColor, CircleShape))
+                    }
                 }
                 // 文字层与滑块共用同一几何模型，滚动时同步移动，保留 Tab 选中语义。
                 Box(Modifier.fillMaxWidth().height(touchHeight).horizontalScroll(scroll)) {
                     Box(Modifier.width(contentWidth).height(touchHeight)) {
                         tabs.forEachIndexed { index, tab ->
                             val active = tab == selectedTab
-                            val color: Color = if (active && tab != AnimeStatusTab.DROPPED) {
+                            val color: Color = if (glass && active && tab != AnimeStatusTab.DROPPED) {
+                                when (tab) {
+                                    AnimeStatusTab.PLAN -> Color(0xFF582239)
+                                    AnimeStatusTab.COMPLETED -> Color(0xFF552F12)
+                                    else -> Color(0xFF083F3C)
+                                }
+                            } else if (active && tab != AnimeStatusTab.DROPPED) {
                                 palettes[index].foreground
                             } else {
                                 // 未选中与弃番仍沿用原来的文字过渡。

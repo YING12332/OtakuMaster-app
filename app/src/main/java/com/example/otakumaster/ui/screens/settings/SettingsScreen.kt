@@ -14,6 +14,9 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -37,12 +40,18 @@ private val GlassQuality.label get() = when (this) {
     GlassQuality.Off -> "关闭"
     GlassQuality.Standard -> "标准"
     GlassQuality.Full -> "完整"
+    GlassQuality.Custom -> "自定义"
 }
 
 @Composable
 fun SettingsScreen(settings: AppearanceViewModel, onBack: () -> Unit) {
     val saved by settings.appearance.collectAsStateWithLifecycle()
     val appearance = saved ?: return
+    var editing by rememberSaveable { mutableStateOf(false) }
+    if (editing) CustomGlassDialog(appearance.tuning, onDismiss = { editing = false }) {
+        settings.applyCustom(it)
+        editing = false
+    }
     val colors = MaterialTheme.colorScheme
     Surface(Modifier.fillMaxSize(), color = colors.background) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -86,9 +95,11 @@ fun SettingsScreen(settings: AppearanceViewModel, onBack: () -> Unit) {
                                     GlassQuality.Off -> Icons.Outlined.BlurOff to "使用不透明背景"
                                     GlassQuality.Standard -> Icons.Outlined.Layers to "柔和模糊与边缘折射"
                                     GlassQuality.Full -> Icons.Outlined.AutoAwesome to "增强折射、色散与高光"
+                                    GlassQuality.Custom -> Icons.Outlined.Tune to "调节折射、色散、光影并实时预览"
                                 }
                                 Choice(icon, quality.label, appearance.quality == quality, hint) {
-                                    settings.setQuality(quality)
+                                    if (quality == GlassQuality.Custom) editing = true
+                                    else settings.setQuality(quality)
                                 }
                             }
                         }

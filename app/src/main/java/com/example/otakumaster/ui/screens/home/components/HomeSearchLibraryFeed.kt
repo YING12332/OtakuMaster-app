@@ -2,6 +2,7 @@ package com.example.otakumaster.ui.screens.home.components
 
 import androidx.compose.foundation.layout.PaddingValues
 import com.example.otakumaster.ui.navigation.components.LocalBottomNavigationInset
+import com.example.otakumaster.ui.screens.home.layout.LocalHomeFeedPadding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -37,8 +38,10 @@ fun HomeSearchLibraryFeed(
         else if (presentation.failed) HomeGridResult.Error else HomeGridResult.Loading
     }
     val request = presentation.request
+    val side = LocalHomeFeedPadding.current
     HomeLibraryFeed(result, state, displayMode, request.tab, request.keyword, onAnimeClick, onSeriesClick,
-        modifier = modifier, contentPadding = PaddingValues(bottom = 12.dp + LocalBottomNavigationInset.current),
+        modifier = modifier, contentPadding = PaddingValues(start = side, end = side,
+            bottom = 12.dp + LocalBottomNavigationInset.current),
         gridSpacing = gridSpacing,
         scrollableHeader = scrollableHeader, pinnedControls = pinnedControls, onRetry = onRetry,
         categoryBrowseState = browseState,

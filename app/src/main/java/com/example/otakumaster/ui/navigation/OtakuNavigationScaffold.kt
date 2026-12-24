@@ -23,7 +23,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -124,10 +129,10 @@ data class OtakuNavigationScaffoldInfo(
  * ============================================================
  * Insets 处理原则
  * ============================================================
- * 默认由框架统一处理 WindowInsets.safeDrawing。
+ * 系统栏和挖孔参与导航布局，输入法只占用内容区。
  * 当外部布局已经处理系统安全区域时，
  * 可以通过 applyWindowInsets = false 关闭此行为。
- * 不额外强制处理 imePadding；注意 safeDrawing 本身包含 IME 安全区域。
+ * 首页在测量稳定的窗口宽高后自行避让输入法。
  * 键盘相关布局由实际输入页面结合已消费的 Insets 处理。
  *
  * ============================================================
@@ -153,7 +158,7 @@ fun OtakuNavigationScaffold(
         itemCount = OtakuTopLevelDestination.values().size
     ),
     applyWindowInsets: Boolean = true,
-    contentWindowInsets: WindowInsets = WindowInsets.safeDrawing,
+    contentWindowInsets: WindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
     containerColor: Color = MaterialTheme.colorScheme.background,
     navigationContainerColor: Color = MaterialTheme.colorScheme.surface,
     sliderColor: Color = OtakuTheme.primaryForeground,
@@ -174,9 +179,6 @@ fun OtakuNavigationScaffold(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
-    // OTK-08 C-R1：输入法占用底部空间时暂时隐藏底部应用导航。
-    // 保留 safeDrawing，页面内容仍避让系统键盘及安全区域。
-    val imeOccupiesSpace = WindowInsets.ime.getBottom(density) > 0
 
     // 导航框架统一持有共享滑块状态。
     // 当整个框架销毁时，清除未完成的动画及手势会话。
@@ -233,29 +235,15 @@ fun OtakuNavigationScaffold(
         // 根据处理系统安全区域后的实际空间，而不是整个设备的物理屏幕尺寸决定导航形式。
         // 手机竖屏通常采用底部导航；宽屏或部分横屏环境采用侧边导航；
         // 二级页面可以隐藏一级导航。
-        // 只冻结键盘造成的临时高度变化，避免横屏侧栏误切换为底栏。
-        // 真实窗口宽度、字体变化后重新计算导航布局。
-        var lastUnobscuredHeight by remember(availableWidth, fontScale, navigationLayoutConfig) {
-            mutableStateOf(availableHeight)
-        }
-        SideEffect {
-            if (!imeOccupiesSpace) lastUnobscuredHeight = availableHeight
-        }
-        val preferredLayout = calculateNavigationLayout(
+        // 底栏常驻窗口底部，键盘在应用窗口上方自然遮住它，收起时无需重建玻璃图层。
+        val navigationLayout = calculateNavigationLayout(
             availableWidth = availableWidth,
-            availableHeight = if (imeOccupiesSpace) lastUnobscuredHeight else availableHeight,
+            availableHeight = availableHeight,
             showPrimaryNavigation = navigationState.showPrimaryNavigation,
             mode = navigationMode,
             fontScale = fontScale,
             config = navigationLayoutConfig
         )
-        // 仅隐藏底栏，不占用空白空间；侧栏保持正常显示。
-        // 使用实际导航形式构造 scaffoldInfo，沿用现有滑块生命周期管理。
-        val navigationLayout = if (imeOccupiesSpace && preferredLayout == OtakuNavigationLayout.Bottom) {
-            OtakuNavigationLayout.Hidden
-        } else {
-            preferredLayout
-        }
         val scaffoldInfo = OtakuNavigationScaffoldInfo(
             navigationLayout = navigationLayout,
             availableWidth = availableWidth,
@@ -299,13 +287,22 @@ fun OtakuNavigationScaffold(
         val floating = scaffoldInfo.isBottomNavigation && quality != GlassQuality.Off
         val height = bottomBarHeight(visualConfig)
         val gap = 8.dp
-        val inset = if (floating) height + gap * 2 else 0.dp
+        val floatingHeight = if (floating) height + gap * 2 else 0.dp
         val reserved = if (scaffoldInfo.isBottomNavigation && !floating) height else 0.dp
+        val homeHandlesIme = scaffoldInfo.hasPrimaryNavigation &&
+            navigationState.selectedDestination == OtakuTopLevelDestination.Home
+        val bodyPadding = PaddingValues(bottom = reserved)
+        val pageInsets = when {
+            !applyWindowInsets -> Modifier
+            homeHandlesIme -> Modifier.consumeWindowInsets(bodyPadding)
+            else -> Modifier.consumeWindowInsets(bodyPadding).imePadding()
+        }
+        val ime = WindowInsets.ime
         OtakuGlassHost(
             modifier = Modifier.fillMaxSize(),
             quality = if (floating) quality else GlassQuality.Off,
             background = {
-                Row(Modifier.fillMaxSize().background(containerColor).padding(bottom = reserved)) {
+                Row(Modifier.fillMaxSize().background(containerColor).padding(bodyPadding)) {
                     // ============================================
                     // 纵向侧边导航
                     // ============================================
@@ -360,7 +357,16 @@ fun OtakuNavigationScaffold(
                         // Column + verticalScroll
                         // 自适应单栏或双栏布局
                         // 避免外部导航框架与内部惰性列表形成同方向无限约束。
-                        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                        Box(modifier = Modifier.fillMaxWidth().weight(1f).then(pageInsets)) {
+                            // 键盘覆盖的底栏不再计入列表末尾。输入法动画不改变导航方向或页面宽度。
+                            val inset by remember(floatingHeight, ime, contentWindowInsets, density, applyWindowInsets) {
+                                derivedStateOf {
+                                    val covered = if (applyWindowInsets) {
+                                        (ime.getBottom(density) - contentWindowInsets.getBottom(density)).coerceAtLeast(0)
+                                    } else 0
+                                    (floatingHeight - with(density) { covered.toDp() }).coerceAtLeast(0.dp)
+                                }
+                            }
                             CompositionLocalProvider(LocalBottomNavigationInset provides inset) {
                                 content(scaffoldInfo)
                             }

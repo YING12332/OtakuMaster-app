@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.example.otakumaster.ui.screens.home.layout.useThreeStatisticsColumns
 import com.example.otakumaster.ui.screens.home.model.HomeStatisticsState
 import com.example.otakumaster.ui.theme.OtakuTheme
+import com.example.otakumaster.ui.glass.LocalGlassSource
 
 /** 统计不依赖筛选条件；加载失败只影响本区域。 */
 @Composable
@@ -27,7 +28,10 @@ fun HomeStatisticsRow(
     val statistics = (state as? HomeStatisticsState.Ready)?.statistics
     val values = listOf(statistics?.planCount, statistics?.watchingCount, statistics?.seriesCount)
     val labels = listOf("想看", "在看", "系列")
-    val accents = listOf(OtakuTheme.secondaryForeground, OtakuTheme.primaryForeground, OtakuTheme.tertiaryForeground)
+    val colors = MaterialTheme.colorScheme
+    val accents = if (dense && LocalGlassSource.current != null) {
+        listOf(colors.onSecondaryContainer, colors.onPrimaryContainer, colors.onTertiaryContainer)
+    } else listOf(OtakuTheme.secondaryForeground, OtakuTheme.primaryForeground, OtakuTheme.tertiaryForeground)
     val unknown = if (state == HomeStatisticsState.Error) "统计加载失败" else "统计加载中"
     val measurer = rememberTextMeasurer()
     val numberStyle = if (dense) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall

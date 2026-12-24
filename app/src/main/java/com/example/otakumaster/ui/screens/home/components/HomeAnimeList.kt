@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,11 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items as lazyListItems
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -343,7 +339,6 @@ fun HomeLibraryFeed(
         // 极矮窗口至少留出一小段正文；仅在物理空间不足时允许吸顶区内部滚动。
         val usableHeight = (maxHeight - LocalBottomNavigationInset.current).coerceAtLeast(0.dp)
         val controlsMaxHeight = usableHeight - minOf(48.dp, usableHeight / 3f)
-        val controlsScroll = rememberScrollState()
         // OTK-09 E/G：新搜索直接使用轻量卡片数据；旧 Preview 和调用方仍兼容原实体。
         val searchResult = searchPresentation?.displayed
         val cards = remember(result, searchResult) {
@@ -478,16 +473,8 @@ fun HomeLibraryFeed(
                 }
             }
         }
-        LazyColumn(state = feedState, modifier = Modifier.fillMaxSize().testTag("home_library_feed"),
-            contentPadding = contentPadding) {
-            if (scrollableHeader != null) item(key = "home_header", contentType = "header") { scrollableHeader() }
-            if (pinnedControls != null) stickyHeader(key = pinnedKey, contentType = "controls") {
-                Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
-                    .testTag("home_pinned_controls").heightIn(max = controlsMaxHeight)
-                    .verticalScroll(controlsScroll).padding(bottom = spacing / 2f)) {
-                    pinnedControls()
-                }
-            }
+        HomeGlassFeed(feedState, contentPadding, pinnedKey, controlsMaxHeight, spacing / 2f,
+            scrollableHeader, pinnedControls) {
             when (result) {
                 HomeGridResult.Loading -> item(key = "home_loading") {
                     HomeGridFeedback(if (searchPresentation?.request?.keyword?.isNotEmpty() == true) "正在搜索…" else "加载中…", loading = true)
@@ -608,8 +595,9 @@ fun HomeLibraryFeed(
                 }
             }
             if (!countsVisible) Surface(
-                modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp).testTag("home_search_transient_feedback"),
-                shape = RoundedCornerShape(16.dp), tonalElevation = 3.dp
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomNavigationInset.current)
+                    .padding(12.dp).testTag("home_search_transient_feedback"),
+                shape = RoundedCornerShape(16.dp), shadowElevation = 3.dp
             ) {
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (searchPresentation.failed) searchPresentation.errorMessage else searchPresentation.progressMessage,

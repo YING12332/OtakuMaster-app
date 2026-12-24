@@ -17,6 +17,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -31,7 +35,7 @@ fun HomeSpaceAvatar(
     val scheme = MaterialTheme.colorScheme
     Box(
         modifier = modifier.size(avatarSize).clip(CircleShape)
-            .background(Brush.linearGradient(listOf(scheme.primaryContainer, scheme.secondaryContainer)))
+            .background(Brush.linearGradient(listOf(Color(0xFF72DBD0), Color(0xFF7E89CF))))
             .border(2.dp, scheme.surface, CircleShape)
             .clearAndSetSemantics {},
         contentAlignment = Alignment.Center
@@ -39,42 +43,61 @@ fun HomeSpaceAvatar(
         if (avatarContent != null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { avatarContent() }
         } else {
-            // 简化动漫猫耳角色：矢量绘制，不依赖图片、字体或网络。
+            // 以 100 × 100 为画板，让小尺寸头像保持清晰的表情和轮廓。
             Canvas(Modifier.fillMaxSize()) {
-                val u = minOf(size.width, size.height)
-                val origin = Offset((size.width-u)/2f, (size.height-u)/2f)
-                fun pt(x: Float, y: Float) = origin + Offset(u*x, u*y)
-                val hair = Color(0xFFE992B6)
-                val skin = Color(0xFFFFE9DF)
-                val ink = Color(0xFF60475F)
-                drawCircle(hair, u*.34f, pt(.5f,.51f))
-                for (left in listOf(true,false)) {
-                    val x = if (left) .25f else .75f
-                    val ear = Path().apply {
-                        moveTo(pt(x-.13f,.37f).x,pt(x-.13f,.37f).y)
-                        lineTo(pt(x,.12f).x,pt(x,.12f).y)
-                        lineTo(pt(x+.13f,.37f).x,pt(x+.13f,.37f).y)
+                val ink = Color(0xFF403555)
+                val coral = Color(0xFFFF849E)
+                val fur = Color(0xFFFFF7EE)
+                val stroke = Stroke(3.5f, cap = StrokeCap.Round)
+                scale(size.minDimension / 100f, pivot = Offset.Zero) {
+                    drawCircle(Color(0xFFFFE7A7), 23f, Offset(84f, 14f))
+                    drawCircle(Color.White.copy(alpha = .44f), 4f, Offset(10f, 31f))
+                    val head = Path().apply {
+                        moveTo(13f, 43f)
+                        cubicTo(10f, -1f, 16f, 4f, 38f, 24f)
+                        quadraticTo(49f, 21f, 62f, 24f)
+                        cubicTo(85f, 2f, 88f, 3f, 87f, 43f)
+                        cubicTo(110f, 82f, 76f, 89f, 50f, 89f)
+                        cubicTo(24f, 89f, -10f, 82f, 13f, 43f)
                         close()
                     }
-                    drawPath(ear,hair)
+                    drawPath(head, fur)
+                    drawPath(head, ink, style = stroke)
+                    for (x in listOf(0f, 100f)) {
+                        val side = if (x == 0f) 1f else -1f
+                        val ear = Path().apply {
+                            moveTo(x + 20f * side, 36f)
+                            lineTo(x + 19f * side, 18f)
+                            lineTo(x + 31f * side, 28f)
+                            close()
+                        }
+                        drawPath(ear, coral)
+                        drawOval(Color(0xFFFFB8BD), Offset(x + 21f * side - 8f, 62f), Size(16f, 8f))
+                    }
+                    drawOval(ink, Offset(25f, 44f), Size(14f, 19f))
+                    drawCircle(Color(0xFF49CCBE), 4f, Offset(32f, 57f))
+                    drawCircle(Color.White, 3f, Offset(30f, 49f))
+                    drawPath(Path().apply {
+                        moveTo(62f, 55f)
+                        quadraticTo(69f, 44f, 76f, 54f)
+                    }, ink, style = Stroke(5f, cap = StrokeCap.Round))
+                    drawPath(Path().apply {
+                        moveTo(42f, 64f)
+                        quadraticTo(46f, 71f, 50f, 64f)
+                        quadraticTo(54f, 71f, 58f, 64f)
+                    }, ink, style = stroke)
+                    drawCircle(coral, 2.8f, Offset(50f, 60f))
+                    drawOval(ink, Offset(17f, 81f), Size(66f, 31f))
+                    drawOval(Color(0xFF38CBB8), Offset(21f, 84f), Size(58f, 29f))
+                    drawCircle(Color(0xFFFFD067), 7f, Offset(50f, 92f))
+                    val flower = Offset(79f, 32f)
+                    repeat(5) { i ->
+                        rotate(72f * i, flower) {
+                            drawOval(coral, Offset(74f, 19f), Size(10f, 15f))
+                        }
+                    }
+                    drawCircle(Color(0xFFFFE59A), 5f, flower)
                 }
-                drawOval(skin, pt(.23f,.34f), Size(u*.54f,u*.46f))
-                val fringe = Path().apply {
-                    moveTo(pt(.20f,.43f).x,pt(.20f,.43f).y)
-                    quadraticBezierTo(pt(.50f,.12f).x,pt(.50f,.12f).y,pt(.80f,.43f).x,pt(.80f,.43f).y)
-                    lineTo(pt(.64f,.50f).x,pt(.64f,.50f).y)
-                    lineTo(pt(.53f,.35f).x,pt(.53f,.35f).y)
-                    lineTo(pt(.40f,.49f).x,pt(.40f,.49f).y)
-                    close()
-                }
-                drawPath(fringe,hair)
-                listOf(.38f,.62f).forEach { x ->
-                    drawOval(ink,pt(x-.035f,.51f),Size(u*.07f,u*.10f))
-                    drawCircle(Color.White,u*.015f,pt(x-.01f,.53f))
-                    drawOval(Color(0xFFF4A6B5),pt(x-.055f,.64f),Size(u*.11f,u*.045f))
-                }
-                drawCircle(ink,u*.022f,pt(.5f,.68f))
-                drawOval(Color(0xFF39C5BB),pt(.29f,.79f),Size(u*.42f,u*.29f))
             }
         }
     }

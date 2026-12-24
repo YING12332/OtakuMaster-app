@@ -1,5 +1,10 @@
 package com.example.otakumaster.ui.screens.home.components
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.CompositionLocalProvider
+import com.example.otakumaster.ui.glass.*
+import com.kyant.backdrop.backdrops.layerBackdrop
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -18,7 +23,6 @@ import androidx.compose.ui.unit.dp
 import com.example.otakumaster.ui.screens.home.layout.resolveHomeTopRegionBudget
 import com.example.otakumaster.ui.screens.home.model.HomeStatisticsState
 import com.example.otakumaster.ui.screens.home.model.HomeView
-import com.example.otakumaster.ui.theme.OtakuTheme
 
 /**
  * G-R1：卡片 + 可选滑块为同一个可滚动项目，搜索栏的初始 Y 不因启用滑块而下移。
@@ -38,6 +42,7 @@ fun HomeTopRegion(
     headerAction: (@Composable () -> Unit)? = null,
     showDecoration: Boolean = true
 ) {
+    val source = rememberGlassSource()
     SubcomposeLayout(modifier.fillMaxWidth().testTag("home_top_region")) { constraints ->
         require(constraints.hasBoundedWidth) { "首页头部需要有限宽度" }
         val width = constraints.maxWidth
@@ -55,11 +60,20 @@ fun HomeTopRegion(
                 modifier = if (showViewSwitcher) Modifier else Modifier.clearAndSetSemantics {})
         }.single().measure(loose)
         val body = subcompose("compact_body") {
-            HomeCompactSpaceContent(statistics, compact, onRetryStatistics, headerAction)
+            CompositionLocalProvider(LocalGlassSource provides source) {
+                HomeCompactSpaceContent(statistics, compact, onRetryStatistics, headerAction)
+            }
         }.single().measure(loose)
         val budget = resolveHomeTopRegionBudget(reference.height, body.height, switcher.height, gap, showViewSwitcher)
         val background = subcompose("visible_background") {
-            HomeSpaceDecoration(Modifier.fillMaxSize().testTag("home_space_card"), showDecoration) { }
+            Box(Modifier.fillMaxSize().testTag("home_space_card")) {
+                val sample = if (source == null) Modifier else Modifier.layerBackdrop(source)
+                HomeSpaceDecoration(Modifier.fillMaxSize().then(sample), showDecoration) { }
+                if (source != null) CompositionLocalProvider(LocalGlassSource provides source) {
+                    OtakuGlassSurface(Modifier.fillMaxSize(), style = GlassStyle.Clear) {}
+                }
+                if (showDecoration) HomeSkyDetails(Modifier.matchParentSize())
+            }
         }.single().measure(Constraints.fixed(width, budget.cardHeight))
         // 在 LazyColumn 的普通 item 中自然测量，不挤压下方 stickyHeader 或内容区域。
         layout(width, budget.totalHeight) {
@@ -90,10 +104,15 @@ private fun HomeCompactSpaceContent(
             Column(identityModifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (showAvatar) HomeSpaceAvatar(avatarSize = 36.dp)
+                    if (showAvatar) {
+                        if (LocalGlassSource.current == null) HomeSpaceAvatar(avatarSize = 44.dp)
+                        else OtakuGlassSurface(shape = CircleShape, style = GlassStyle.Clear) {
+                            HomeSpaceAvatar(Modifier.padding(3.dp), avatarSize = 44.dp)
+                        }
+                    }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text("我的空间 ✦", Modifier.semantics { heading() },
-                            style = MaterialTheme.typography.titleMedium, color = OtakuTheme.primaryForeground,
+                            style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                         val subtitle = when {
                             statistics == HomeStatisticsState.Loading -> "统计加载中…"

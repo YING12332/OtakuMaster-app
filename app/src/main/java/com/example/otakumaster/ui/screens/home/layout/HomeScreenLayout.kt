@@ -7,19 +7,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.dp
+import com.example.otakumaster.ui.glass.rememberGlassSource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -74,6 +72,8 @@ fun HomeScreenLayout(
      */
     containerColor: Color =
         MaterialTheme.colorScheme.background,
+    wallpaper: HomeWallpaper? = null,
+    feedOwnsPadding: Boolean = false,
 
     /**
      * 可选的实际头部测量高度。
@@ -165,9 +165,6 @@ fun HomeScreenLayout(
 
     val fontScale = density.fontScale
 
-    // 使用实际 IME Insets，而不是搜索框焦点判断键盘是否占用空间。
-    val imeOccupiesSpace = WindowInsets.ime.getBottom(density) > 0
-
     BoxWithConstraints(
 
         modifier = modifier
@@ -199,16 +196,11 @@ fun HomeScreenLayout(
 
         val availableHeight = maxHeight
 
-        // OTK-08 C-R1：保留最近一次无键盘遮挡的页面高度。
-        // 窗口宽度、字体或布局配置改变时重新建立参考值。
-        // 真实可用高度仍参与内容测量，不把页面画到键盘后面。
-        var lastUnobscuredHeight by remember(availableWidth, fontScale, config) {
-            mutableStateOf(availableHeight)
+        // 先按未被输入法压缩的窗口计算模式与宽度，键盘只改变内部列表的可用高度。
+        val imageSource = if (wallpaper == null) null else rememberGlassSource()
+        if (wallpaper != null) {
+            HomeWallpaperLayer(wallpaper, containerColor, imageSource, Modifier.matchParentSize())
         }
-        SideEffect {
-            if (!imeOccupiesSpace) lastUnobscuredHeight = availableHeight
-        }
-        val modeReferenceHeight = if (imeOccupiesSpace) lastUnobscuredHeight else availableHeight
 
         val calculatedLayoutInfo = remember(
 
@@ -220,9 +212,7 @@ fun HomeScreenLayout(
 
             config,
 
-            measuredHeaderHeight,
-
-            modeReferenceHeight
+            measuredHeaderHeight
 
         ) {
 
@@ -236,9 +226,7 @@ fun HomeScreenLayout(
 
                 config = config,
 
-                measuredHeaderHeight = measuredHeaderHeight,
-
-                modeReferenceHeight = modeReferenceHeight
+                measuredHeaderHeight = measuredHeaderHeight
             )
         }
 
@@ -277,22 +265,16 @@ fun HomeScreenLayout(
         // 超宽窗口下限制首页内容宽度，
         // 并由外层 BoxWithConstraints 负责水平居中。
         //
-        // 水平边距在此处统一处理。
-        //
-        // 后续网格及业务组件不应再次重复
-        // 添加相同的首页外层水平边距。
+        // 吸顶列表把边距放在内容内部，为工具栏的阴影保留左右绘制空间。
         Column(
 
             modifier = Modifier
 
                 .width(layoutInfo.contentWidth)
 
-                .fillMaxSize(fraction = 1f)
-
-                .padding(
-                    horizontal =
-                        layoutInfo.horizontalPadding
-                )
+                .fillMaxSize()
+                .imePadding()
+                .padding(horizontal = if (feedOwnsPadding) 0.dp else layoutInfo.horizontalPadding)
 
         ) {
 
@@ -354,19 +336,9 @@ fun HomeScreenLayout(
 
             ) {
 
-                content(
-
-                    layoutInfo,
-
-                    if (layoutInfo.hasScrollableHeader) {
-
-                        headerContent
-
-                    } else {
-
-                        null
-                    }
-                )
+                CompositionLocalProvider(LocalHomeWallpaperSource provides imageSource) {
+                    content(layoutInfo, if (layoutInfo.hasScrollableHeader) headerContent else null)
+                }
             }
         }
     }

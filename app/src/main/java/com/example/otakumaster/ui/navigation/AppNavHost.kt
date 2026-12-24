@@ -8,6 +8,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.example.otakumaster.ui.navigation.AppRoute
+import com.example.otakumaster.ui.navigation.OtakuNavigationMotionConfig
+import androidx.compose.runtime.rememberUpdatedState
 import com.example.otakumaster.ui.navigation.otakuEnterTransition
 import com.example.otakumaster.ui.navigation.otakuExitTransition
 import com.example.otakumaster.ui.navigation.otakuPopEnterTransition
@@ -28,17 +30,22 @@ import com.example.otakumaster.ui.screens.detail.SeriesDetailScreen
 fun AppNavHost(
     navController: NavHostController,
     settings: AppearanceViewModel,
+    verticalTabs: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val motion = rememberUpdatedState(OtakuNavigationMotionConfig(verticalTabs = verticalTabs))
     NavHost(
         navController = navController,
         startDestination = AppRoute.Home.route,
         modifier = modifier,
         // OTK-06：统一页面过渡策略，替代原有 350ms 淡入淡出。
-        exitTransition = { otakuExitTransition() },
-        enterTransition = { otakuEnterTransition() },
-        popExitTransition = { otakuPopExitTransition() },
-        popEnterTransition = { otakuPopEnterTransition() }
+        exitTransition = { otakuExitTransition(motion.value) },
+        enterTransition = { otakuEnterTransition(motion.value) },
+        popExitTransition = { otakuPopExitTransition(motion.value) },
+        popEnterTransition = { otakuPopEnterTransition(motion.value) },
+        // 侧滑仍由 NavHost 驱动进度和取消，转场与点击返回一致，避免默认缩放。
+        predictivePopEnterTransition = { otakuPopEnterTransition(motion.value) },
+        predictivePopExitTransition = { otakuPopExitTransition(motion.value) }
     ) {
         // 一级页面的导航占位由 OtakuNavigationScaffold 统一提供。
         composable(AppRoute.Home.route) { homeEntry ->
