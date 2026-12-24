@@ -1,6 +1,8 @@
 package com.example.otakumaster.ui.navigation.components
 
 import android.annotation.SuppressLint
+import com.example.otakumaster.ui.glass.GlassQuality
+import com.example.otakumaster.ui.glass.LocalGlassQuality
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Box
@@ -13,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -198,7 +199,7 @@ fun OtakuNavigationRail(
         modifier = modifier
             .width(railWidth)
             .fillMaxHeight()
-            .background(containerColor)
+            .background(if (LocalGlassQuality.current == GlassQuality.Off) containerColor else Color.Transparent)
             .clipToBounds(),
         // 侧边导航轨道从左侧区域顶部开始排列。
         // 在横屏及平板等具有足够高度的环境中，
@@ -220,7 +221,7 @@ fun OtakuNavigationRail(
         // 纵向滑块轨道
         // ====================================================
 
-        BoxWithConstraints(
+        NavigationRailTrack(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(trackHeight)
@@ -298,7 +299,7 @@ fun OtakuNavigationRail(
                 // 半透明滑块
                 // ============================================
 
-                Box(
+                NavigationThumb(
                     modifier = Modifier
                         .absoluteOffset {
                             IntOffset(
@@ -306,11 +307,9 @@ fun OtakuNavigationRail(
                                 y = sliderState.offsetPx(geometry).roundToInt()
                             )
                         }
-                        .size(width = sliderWidth, height = sliderHeight)
-                        .background(
-                            color = sliderColor.copy(alpha = visualConfig.sliderAlpha),
-                            shape = RoundedCornerShape(visualConfig.sliderCornerRadius)
-                        )
+                        .size(width = sliderWidth, height = sliderHeight),
+                    color = sliderColor,
+                    config = visualConfig
                 )
 
                 // ============================================

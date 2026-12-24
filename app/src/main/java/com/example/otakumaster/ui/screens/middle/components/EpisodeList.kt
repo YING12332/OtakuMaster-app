@@ -5,6 +5,8 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import com.example.otakumaster.ui.navigation.components.LocalBottomNavigationInset
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -74,6 +76,7 @@ internal fun EpisodeListContent(
     onComplete: (String) -> Unit
 ) {
     LazyColumn(
+        contentPadding = PaddingValues(bottom = LocalBottomNavigationInset.current),
         modifier = Modifier
             .fillMaxSize()
             .padding(start = 20.dp, end = 20.dp)

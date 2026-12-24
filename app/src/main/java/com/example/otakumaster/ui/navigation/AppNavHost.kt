@@ -16,6 +16,8 @@ import com.example.otakumaster.ui.screens.middle.MiddlePageScreen
 import com.example.otakumaster.ui.screens.home.HomeScreen
 import com.example.otakumaster.ui.screens.home.HomeSortFilterScreen
 import com.example.otakumaster.ui.screens.profile.ProfileScreen
+import com.example.otakumaster.ui.screens.settings.AppearanceViewModel
+import com.example.otakumaster.ui.screens.settings.SettingsScreen
 import com.example.otakumaster.ui.screens.add.AddAnimeScreen
 import com.example.otakumaster.ui.screens.add.AddSeriesScreen
 import com.example.otakumaster.ui.screens.detail.EditAnimeScreen
@@ -25,6 +27,7 @@ import com.example.otakumaster.ui.screens.detail.SeriesDetailScreen
 @Composable
 fun AppNavHost(
     navController: NavHostController,
+    settings: AppearanceViewModel,
     modifier: Modifier = Modifier
 ) {
     NavHost(
@@ -37,8 +40,7 @@ fun AppNavHost(
         popExitTransition = { otakuPopExitTransition() },
         popEnterTransition = { otakuPopEnterTransition() }
     ) {
-        // 一级页面的导航占位由 OtakuNavigationScaffold 统一测量，
-        // 不再固定预留 55dp，避免底部和侧边导航出现重复留白。
+        // 一级页面的导航占位由 OtakuNavigationScaffold 统一提供。
         composable(AppRoute.Home.route) { homeEntry ->
             Box(
                 modifier = Modifier
@@ -65,7 +67,15 @@ fun AppNavHost(
                 modifier = Modifier
                     .fillMaxSize()
             ) {
-                ProfileScreen()
+                ProfileScreen(onSettings = {
+                    navController.navigate(AppRoute.Settings.route) { launchSingleTop = true }
+                })
+            }
+        }
+
+        composable(AppRoute.Settings.route) { entry ->
+            SettingsScreen(settings) {
+                if (navController.currentBackStackEntry == entry) navController.popBackStack()
             }
         }
 

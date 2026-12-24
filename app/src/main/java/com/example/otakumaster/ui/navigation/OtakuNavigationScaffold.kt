@@ -1,6 +1,18 @@
 package com.example.otakumaster.ui.navigation
 
 import android.annotation.SuppressLint
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import com.example.otakumaster.ui.glass.GlassQuality
+import com.example.otakumaster.ui.glass.LocalGlassQuality
+import com.example.otakumaster.ui.glass.OtakuGlassHost
+import com.example.otakumaster.ui.glass.OtakuGlassSurface
+import com.example.otakumaster.ui.navigation.components.LocalBottomNavigationInset
+import com.example.otakumaster.ui.navigation.components.bottomBarHeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -97,7 +109,7 @@ data class OtakuNavigationScaffoldInfo(
  * 无论采用底部导航、侧边导航还是隐藏导航，
  * 页面内容始终保留在相同的 Composition 调用位置。
  * 不针对不同导航形式分别创建页面内容，减少窗口尺寸变化导致的页面状态重建。
- * 导航栏使用实际测量尺寸参与布局，页面无需自行预留固定导航栏高度。
+ * 浮动底栏的内容边距由 LocalBottomNavigationInset 提供。
  *
  * ============================================================
  * 状态管理原则
@@ -149,8 +161,10 @@ fun OtakuNavigationScaffold(
     // 选中和未选中导航入口默认使用相同的主题主色，
     // 由半透明滑块表达当前实际选中入口。
     // 横向及纵向导航保持一致的视觉表现。
-    selectedContentColor: Color = OtakuTheme.primaryForeground,
-    unselectedContentColor: Color = OtakuTheme.primaryForeground,
+    selectedContentColor: Color = if (LocalGlassQuality.current == GlassQuality.Off)
+        OtakuTheme.primaryForeground else MaterialTheme.colorScheme.onPrimaryContainer,
+    unselectedContentColor: Color = if (LocalGlassQuality.current == GlassQuality.Off)
+        OtakuTheme.primaryForeground else MaterialTheme.colorScheme.onSurfaceVariant,
     topBar: (@Composable () -> Unit)? = null,
     content: @Composable BoxScope.(OtakuNavigationScaffoldInfo) -> Unit
 ) {
@@ -280,105 +294,108 @@ fun OtakuNavigationScaffold(
         }
 
         // ====================================================
-        // 固定页面布局结构
-        // ====================================================
+        // 让 NavHost 始终留在同一个组合位置。仅在底栏浮动时采样页面。
+        val quality = LocalGlassQuality.current
+        val floating = scaffoldInfo.isBottomNavigation && quality != GlassQuality.Off
+        val height = bottomBarHeight(visualConfig)
+        val gap = 8.dp
+        val inset = if (floating) height + gap * 2 else 0.dp
+        val reserved = if (scaffoldInfo.isBottomNavigation && !floating) height else 0.dp
+        OtakuGlassHost(
+            modifier = Modifier.fillMaxSize(),
+            quality = if (floating) quality else GlassQuality.Off,
+            background = {
+                Row(Modifier.fillMaxSize().background(containerColor).padding(bottom = reserved)) {
+                    // ============================================
+                    // 纵向侧边导航
+                    // ============================================
 
-        // 无论导航布局形式如何变化，始终采用以下结构：
-        // Column
-        //   ├── Row
-        //   │     ├── 可选侧边导航
-        //   │     └── 页面 Column
-        //   │           ├── 可选顶部工具栏
-        //   │           └── 页面内容
-        //   └── 可选底部导航
-        // 页面内容保持在相同的 Composition 调用位置，
-        // 不因导航栏显示形式变化而主动重新创建。
-        Column(modifier = Modifier.fillMaxSize()) {
-            // ================================================
-            // 页面主体与可选侧边导航
-            // ================================================
+                    if (scaffoldInfo.isRailNavigation) {
+                        OtakuNavigationRail(
+                            navigationState = navigationState,
+                            onDestinationSelected = onDestinationSelected,
+                            modifier = Modifier.fillMaxHeight(),
+                            railConfig = railConfig,
+                            visualConfig = visualConfig,
+                            physicsConfig = physicsConfig,
+                            sliderState = sliderState,
+                            containerColor = navigationContainerColor,
+                            sliderColor = sliderColor,
+                            selectedContentColor = selectedContentColor,
+                            unselectedContentColor = unselectedContentColor,
+                            manageSliderLifecycle = false
+                        )
+                    }
 
-            // Row 使用 weight 占用扣除底部导航后的剩余可用高度。
-            // 底部导航的实际高度由自身内容测量决定，不需要在这里固定预留 55dp。
-            Row(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                // ============================================
-                // 纵向侧边导航
-                // ============================================
+                    // ============================================
+                    // 页面主体区域
+                    // ============================================
 
-                if (scaffoldInfo.isRailNavigation) {
-                    OtakuNavigationRail(
+                    // 使用 weight 占用扣除侧边导航后的剩余可用宽度。
+                    // 侧边导航宽度发生变化时，页面会根据新的可用空间重新布局，
+                    // 而不需要重新创建页面内容。
+                    Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        // ========================================
+                        // 可选顶部工具栏
+                        // ========================================
+
+                        // 工具栏属于页面主体区域。
+                        // 宽屏模式下，不会覆盖或挤压左侧导航栏。
+                        // 不限制工具栏固定高度，支持大字体及多行辅助标题。
+                        if (topBar != null) {
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                topBar()
+                            }
+                        }
+
+                        // ========================================
+                        // 实际业务页面内容
+                        // ========================================
+
+                        // 页面内容使用扣除工具栏后的剩余有限宽度和高度。
+                        // 本框架不为页面自动添加滚动容器。
+                        // 实际页面可根据需求使用：
+                        // LazyColumn
+                        // LazyVerticalGrid
+                        // Column + verticalScroll
+                        // 自适应单栏或双栏布局
+                        // 避免外部导航框架与内部惰性列表形成同方向无限约束。
+                        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                            CompositionLocalProvider(LocalBottomNavigationInset provides inset) {
+                                content(scaffoldInfo)
+                            }
+                        }
+                    }
+                }
+            }
+        ) {
+            if (scaffoldInfo.isBottomNavigation) {
+                val bar: @Composable () -> Unit = {
+                    OtakuBottomNavigation(
                         navigationState = navigationState,
                         onDestinationSelected = onDestinationSelected,
-                        modifier = Modifier.fillMaxHeight(),
-                        railConfig = railConfig,
+                        modifier = Modifier.fillMaxWidth(),
                         visualConfig = visualConfig,
                         physicsConfig = physicsConfig,
                         sliderState = sliderState,
-                        containerColor = navigationContainerColor,
+                        containerColor = if (floating) navigationContainerColor.copy(alpha = .32f) else navigationContainerColor,
                         sliderColor = sliderColor,
                         selectedContentColor = selectedContentColor,
                         unselectedContentColor = unselectedContentColor,
                         manageSliderLifecycle = false
                     )
                 }
-
-                // ============================================
-                // 页面主体区域
-                // ============================================
-
-                // 使用 weight 占用扣除侧边导航后的剩余可用宽度。
-                // 侧边导航宽度发生变化时，页面会根据新的可用空间重新布局，
-                // 而不需要重新创建页面内容。
-                Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    // ========================================
-                    // 可选顶部工具栏
-                    // ========================================
-
-                    // 工具栏属于页面主体区域。
-                    // 宽屏模式下，不会覆盖或挤压左侧导航栏。
-                    // 不限制工具栏固定高度，支持大字体及多行辅助标题。
-                    if (topBar != null) {
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            topBar()
-                        }
-                    }
-
-                    // ========================================
-                    // 实际业务页面内容
-                    // ========================================
-
-                    // 页面内容使用扣除工具栏后的剩余有限宽度和高度。
-                    // 本框架不为页面自动添加滚动容器。
-                    // 实际页面可根据需求使用：
-                    // LazyColumn
-                    // LazyVerticalGrid
-                    // Column + verticalScroll
-                    // 自适应单栏或双栏布局
-                    // 避免外部导航框架与内部惰性列表形成同方向无限约束。
-                    Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                        content(scaffoldInfo)
-                    }
+                val bottom = Modifier.align(Alignment.BottomCenter)
+                if (floating) {
+                    OtakuGlassSurface(
+                        modifier = bottom.padding(horizontal = 14.dp, vertical = gap)
+                            .widthIn(max = 560.dp).fillMaxWidth(),
+                        shape = CircleShape,
+                        exportSurface = true
+                    ) { bar() }
+                } else {
+                    Box(bottom) { bar() }
                 }
-            }
-
-            // ================================================
-            // 横向底部导航
-            // ================================================
-
-            if (scaffoldInfo.isBottomNavigation) {
-                OtakuBottomNavigation(
-                    navigationState = navigationState,
-                    onDestinationSelected = onDestinationSelected,
-                    modifier = Modifier.fillMaxWidth(),
-                    visualConfig = visualConfig,
-                    physicsConfig = physicsConfig,
-                    sliderState = sliderState,
-                    containerColor = navigationContainerColor,
-                    sliderColor = sliderColor,
-                    selectedContentColor = selectedContentColor,
-                    unselectedContentColor = unselectedContentColor,
-                    manageSliderLifecycle = false
-                )
             }
         }
     }

@@ -6,12 +6,24 @@ import android.content.Intent
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import com.example.otakumaster.ui.glass.OtakuGlassSurface
+import com.example.otakumaster.ui.navigation.components.LocalBottomNavigationInset
+import com.example.otakumaster.ui.screens.settings.AppearanceBanner
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,7 +59,7 @@ private fun softRestartToMain(context: Context) {
 }
 
 @Composable
-fun ProfileScreen() {
+fun ProfileScreen(onSettings: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -115,63 +127,86 @@ fun ProfileScreen() {
         )
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentAlignment = Alignment.Center
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = "Profile - 用户中心（占位）",
-                color = MaterialTheme.colorScheme.onBackground
-            )
-
-            Button(
-                modifier = Modifier.padding(top = 16.dp),
-                onClick = {
-                    scope.launch {
-                        try {
-                            val out = BackupRepository.exportBackup(context)
-                            Toast.makeText(context, "存档已保存", Toast.LENGTH_LONG).show()
-                        } catch (e: com.example.otakumaster.data.backup.BackupException) {
-                            Toast.makeText(context, e.userMessage, Toast.LENGTH_LONG).show()
-                        } catch (e: Throwable) {
-                            Log.e(TAG, "导出发生程序错误", e)
-                            Toast.makeText(
-                                context,
-                                "导出错误",
-                                Toast.LENGTH_LONG
-                            ).show()
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxSize(), color = colors.background) {
+        Box(contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier.widthIn(max = 560.dp).fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, top = 24.dp,
+                        bottom = 24.dp + LocalBottomNavigationInset.current)
+            ) {
+                Text("我的", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(18.dp))
+                AppearanceBanner(Modifier.height(176.dp)) {
+                    OtakuGlassSurface(
+                        Modifier.align(Alignment.BottomCenter).padding(12.dp),
+                        shape = RoundedCornerShape(20.dp)
+                    ) {
+                        ProfileAction(Icons.Outlined.Settings, "设置", "主题模式与液态玻璃", onSettings)
+                    }
+                }
+                Text("本地存档", Modifier.padding(start = 6.dp, top = 24.dp, bottom = 10.dp),
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+                    Column {
+                        ProfileAction(Icons.Outlined.FileUpload, "导出存档") {
+                            scope.launch {
+                                try {
+                                    BackupRepository.exportBackup(context)
+                                    Toast.makeText(context, "存档已保存", Toast.LENGTH_LONG).show()
+                                } catch (e: com.example.otakumaster.data.backup.BackupException) {
+                                    Toast.makeText(context, e.userMessage, Toast.LENGTH_LONG).show()
+                                } catch (e: Throwable) {
+                                    Log.e(TAG, "导出发生程序错误", e)
+                                    Toast.makeText(
+                                        context,
+                                        "导出错误",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            }
+                        }
+                        HorizontalDivider(Modifier.padding(start = 64.dp), color = colors.outlineVariant)
+                        ProfileAction(Icons.Outlined.FileDownload, "导入最近存档（测试）") {
+                            scope.launch {
+                                try {
+                                    importPreview = BackupRepository.prepareLatestImportPreview(context)
+                                    showImportDialog = true
+                                } catch (e: com.example.otakumaster.data.backup.BackupException) {
+                                    Toast.makeText(context, e.userMessage, Toast.LENGTH_LONG).show()
+                                } catch (e: Throwable) {
+                                    Log.e(TAG, "读取存档发生程序错误", e)
+                                    Toast.makeText(
+                                        context,
+                                        "读取存档错误",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            }
                         }
                     }
                 }
-            ) {
-                Text("导出存档")
-            }
-
-            Button(
-                modifier = Modifier.padding(top = 12.dp),
-                onClick = {
-                    scope.launch {
-                        try {
-                            importPreview = BackupRepository.prepareLatestImportPreview(context)
-                            showImportDialog = true
-                        } catch (e: com.example.otakumaster.data.backup.BackupException) {
-                            Toast.makeText(context, e.userMessage, Toast.LENGTH_LONG).show()
-                        } catch (e: Throwable) {
-                            Log.e(TAG, "读取存档发生程序错误", e)
-                            Toast.makeText(
-                                context,
-                                "读取存档错误",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-                    }
-                }
-            ) {
-                Text("导入最近存档（测试）")
             }
         }
+    }
+}
+
+@Composable
+private fun ProfileAction(icon: ImageVector, title: String, hint: String? = null, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).clickable(onClick = onClick)
+        .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(36.dp).background(colors.primaryContainer, CircleShape),
+            contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(21.dp), tint = colors.onPrimaryContainer)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall)
+        }
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = colors.onSurfaceVariant)
     }
 }

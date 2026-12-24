@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import com.example.otakumaster.ui.navigation.components.LocalBottomNavigationInset
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.MaterialTheme
@@ -340,7 +341,8 @@ fun HomeLibraryFeed(
         val columns = if (displayMode == HomeLibraryDisplayMode.List) 1 else
             ((innerWidth + spacing) / (minCellWidth + spacing)).toInt().coerceAtLeast(1)
         // 极矮窗口至少留出一小段正文；仅在物理空间不足时允许吸顶区内部滚动。
-        val controlsMaxHeight = (maxHeight - minOf(48.dp, maxHeight / 3f)).coerceAtLeast(0.dp)
+        val usableHeight = (maxHeight - LocalBottomNavigationInset.current).coerceAtLeast(0.dp)
+        val controlsMaxHeight = usableHeight - minOf(48.dp, usableHeight / 3f)
         val controlsScroll = rememberScrollState()
         // OTK-09 E/G：新搜索直接使用轻量卡片数据；旧 Preview 和调用方仍兼容原实体。
         val searchResult = searchPresentation?.displayed

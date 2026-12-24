@@ -13,6 +13,12 @@ import android.os.Environment
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.otakumaster.core.ThemeMode
+import com.example.otakumaster.ui.screens.settings.AppearanceViewModel
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -61,9 +67,21 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge() // 沉浸式边缘到边缘显示（模板默认），不影响业务逻辑
         lifecycleScope.launch { (application as OtakuMasterApp).appVersionRepository.initOnAppStart() }
-        setContent { // Compose UI 入口：后续所有页面/导航都从这里接入
-            OtakuMasterTheme { // 项目主题（颜色/字体等），后续 UI 统一在这里配置
-                MainApp()
+        val settings = ViewModelProvider(this)[AppearanceViewModel::class.java]
+        setContent {
+            val saved by settings.appearance.collectAsStateWithLifecycle()
+            val appearance = saved ?: return@setContent
+            val dark = when (appearance.mode) {
+                ThemeMode.System -> isSystemInDarkTheme()
+                ThemeMode.Dark -> true
+                ThemeMode.Light -> false
+            }
+            LaunchedEffect(dark) {
+                val bars = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)
+                enableEdgeToEdge(bars, bars)
+            }
+            OtakuMasterTheme(darkTheme = dark, glassQuality = appearance.quality) {
+                MainApp(settings)
             }
         }
     }
@@ -72,7 +90,7 @@ class MainActivity : ComponentActivity() {
 
 
 @Composable
-private fun MainApp() {
+private fun MainApp(settings: AppearanceViewModel) {
     val TAG = "UpdateFlow"
     val navController = rememberNavController()
 
@@ -603,8 +621,7 @@ private fun MainApp() {
     // OTK-06：原有覆盖式 BottomBar 改为实际参与布局的自适应导航框架。
     // 原有页面区域尺寸始终保持不变的设计，现调整为随导航形式及实际尺寸变化；
     // NavHost 保持在同一个 Composition 调用位置，不主动重建返回栈。
-    // 旧 BottomBar 只是覆盖在页面上，不参与 NavHost 的尺寸计算；
-    // 新框架统一分配导航空间，AppNavHost 不再额外预留 55dp。
+    // 框架为浮动底栏提供列表末尾边距，关闭特效时恢复原来的布局占位。
     OtakuNavigationScaffold(
         navigationState = navigationState,
         onDestinationSelected = { destination ->
@@ -636,6 +653,7 @@ private fun MainApp() {
     ) {
         AppNavHost(
             navController = navController,
+            settings = settings,
             modifier = Modifier.fillMaxSize()
         )
     }

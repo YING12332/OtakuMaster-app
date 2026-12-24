@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -148,15 +147,8 @@ fun OtakuBottomNavigation(
         lineHeight = 16.sp
     )
 
-    // 根据实际字体缩放估算单行文字高度。
-    // 使用 Density 的 sp 转 dp 转换，不直接假设字体缩放为线性计算。
-    val labelHeight = with(density) { labelStyle.lineHeight.toDp() }
     val iconLabelGap = 2.dp
-
-    // 保留原有上下留白比例，同时允许大字体环境下导航栏增长。
-    val contentVerticalPadding = visualConfig.baseBarHeight * visualConfig.sliderTopFraction
-    val requiredContentHeight = iconSize + iconLabelGap + labelHeight + contentVerticalPadding * 2
-    val barHeight = maxOf(visualConfig.baseBarHeight, visualConfig.minTouchTarget, requiredContentHeight)
+    val barHeight = bottomBarHeight(visualConfig)
 
     // ========================================================
     // 导航栏主体
@@ -248,7 +240,7 @@ fun OtakuBottomNavigation(
 
             // 滑块作为视觉层，不覆盖导航项目本身的点击语义。
             // 通过父布局统一处理滑块拖动，避免高层级透明组件拦截普通点击。
-            Box(
+            NavigationThumb(
                 modifier = Modifier
                     .absoluteOffset {
                         IntOffset(
@@ -256,11 +248,9 @@ fun OtakuBottomNavigation(
                             y = sliderTopPx.roundToInt()
                         )
                     }
-                    .size(width = sliderWidth, height = sliderHeight)
-                    .background(
-                        color = sliderColor.copy(alpha = visualConfig.sliderAlpha),
-                        shape = RoundedCornerShape(visualConfig.sliderCornerRadius)
-                    )
+                    .size(width = sliderWidth, height = sliderHeight),
+                color = sliderColor,
+                config = visualConfig
             )
 
             // ================================================
