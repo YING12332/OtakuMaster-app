@@ -13,11 +13,13 @@ import com.example.otakumaster.data.db.dao.AnimeSeriesDao
 import com.example.otakumaster.data.db.dao.AnimeStatusEventDao
 import com.example.otakumaster.data.db.dao.AnimeTextEntryDao
 import com.example.otakumaster.data.db.dao.AppVersionDao
+import com.example.otakumaster.data.db.dao.PersonalizationSettingDao
 import com.example.otakumaster.data.db.entities.AnimeEntity
 import com.example.otakumaster.data.db.entities.AnimeSeriesEntity
 import com.example.otakumaster.data.db.entities.AnimeStatusEventEntity
 import com.example.otakumaster.data.db.entities.AnimeTextEntryEntity
 import com.example.otakumaster.data.db.entities.AppVersionEntity
+import com.example.otakumaster.data.db.entities.PersonalizationSettingEntity
 
 /**
  * OtakuMaster 的 Room 数据库主入口
@@ -30,14 +32,17 @@ import com.example.otakumaster.data.db.entities.AppVersionEntity
         AnimeEntity::class,             // 番剧主表
         AnimeSeriesEntity::class,       // 系列表
         AnimeStatusEventEntity::class,  // 状态时间线表
-        AnimeTextEntryEntity::class     // 文本表
+        AnimeTextEntryEntity::class,    // 文本表
+        PersonalizationSettingEntity::class // 个性化设置
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
-        AutoMigration(from = 4, to = 5)
+        AutoMigration(from = 4, to = 5),
+        // 5 → 6 沿用下方的手动迁移。6 → 7 仅增加空的个性化设置表。
+        AutoMigration(from = 6, to = 7)
     ]
 )
 
@@ -50,6 +55,7 @@ abstract class OtakuDatabase : RoomDatabase() {
     abstract fun animeSeriesDao(): AnimeSeriesDao
     abstract fun animeStatusEventDao(): AnimeStatusEventDao
     abstract fun animeTextEntryDao(): AnimeTextEntryDao
+    abstract fun personalizationSettingDao(): PersonalizationSettingDao
 
     companion object {
         @Volatile

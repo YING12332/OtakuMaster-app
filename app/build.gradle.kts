@@ -1,8 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.jetbrains.kotlin.android)
-
-    id("com.google.devtools.ksp") version "1.9.23-1.0.20"
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
 }
 
 ksp {
@@ -11,12 +10,14 @@ ksp {
 
 android {
     namespace = "com.example.otakumaster"
-    compileSdk = 34
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "com.example.otakumaster"
         minSdk = 33
-        targetSdk = 34
+        targetSdk = 37
         versionCode = 30100
         versionName = "3.1.0"
 
@@ -48,22 +49,23 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_1_8
-        targetCompatibility = JavaVersion.VERSION_1_8
-    }
-    kotlinOptions {
-        jvmTarget = "1.8"
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures {
         compose = true
-    }
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.11"
     }
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+    }
+}
+
+// AGP 9 默认仅为 testBuildType 启用单元测试。保留原有 debug/release 测试入口。
+androidComponents {
+    beforeVariants { variant ->
+        variant.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = true
     }
 }
 
@@ -77,6 +79,7 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
+    implementation(libs.backdrop)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
@@ -90,23 +93,14 @@ dependencies {
     add("instrumentedImplementation", libs.androidx.ui.test.manifest)
     add("instrumentedImplementation", libs.androidx.ui.tooling)
 
-    // 👇 新增：Room（最小必需）
-    implementation("androidx.room:room-runtime:2.6.1")
-    implementation("androidx.room:room-ktx:2.6.1")
-    ksp("androidx.room:room-compiler:2.6.1")
+    implementation(libs.androidx.room.runtime)
+    ksp(libs.androidx.room.compiler)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.material.icons)
+    implementation(libs.androidx.foundation)
 
-    // 👇 Compose Navigation（底部导航 + 页面切换）
-    implementation("androidx.navigation:navigation-compose:2.7.7")
-
-    // 👇（推荐）Compose + Lifecycle，后面 ViewModel 会用
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
-
-    //Material icons图标库
-    implementation("androidx.compose.material:material-icons-extended")
-
-    implementation("androidx.compose.foundation:foundation")
-
-    implementation("com.squareup.retrofit2:retrofit:2.11.0")
-    implementation("com.squareup.retrofit2:converter-gson:2.11.0")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation(libs.retrofit.core)
+    implementation(libs.retrofit.gson)
+    implementation(libs.okhttp)
 }

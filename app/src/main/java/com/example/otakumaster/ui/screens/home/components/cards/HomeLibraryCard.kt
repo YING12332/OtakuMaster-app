@@ -8,9 +8,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -53,6 +55,10 @@ internal fun HomeTextCard(
     val interactionSource = remember { MutableInteractionSource() }
     ElevatedCard(
         shape = RoundedCornerShape(15.dp),
+        // 保留升级前 1dp 阴影卡片的主题色叠加，避免新版默认容器色改变番剧库底色。
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp)
+        ),
         modifier = Modifier.fillMaxWidth()
             .then(if (expanded) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(15.dp)) else Modifier)
             .testTag("home_item_${if (isSeries) "series" else "anime"}_$stableKey")

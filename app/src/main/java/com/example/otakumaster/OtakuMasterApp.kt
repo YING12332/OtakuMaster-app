@@ -9,6 +9,7 @@ import com.example.otakumaster.data.repository.AnimeSeriesRepository
 import com.example.otakumaster.data.repository.AnimeStatusEventRepository
 import com.example.otakumaster.data.repository.AnimeTextEntryRepository
 import com.example.otakumaster.data.repository.AppVersionRepository
+import com.example.otakumaster.data.repository.PersonalizationRepository
 import com.example.otakumaster.ui.screens.middle.EpisodeActionQueue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +21,9 @@ class OtakuMasterApp :Application(){
 
     val appVersionRepository: AppVersionRepository
         get() = AppVersionRepository(database.appVersionDao())
+
+    val personalizationRepository: PersonalizationRepository
+        get() = PersonalizationRepository(database.personalizationSettingDao())
 
     val animeRepository: AnimeRepository
         get() = AnimeRepository(database)

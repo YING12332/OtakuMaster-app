@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- 独立测试包的材质对照页，不进入正式应用路由。 -->
+        <activity
+            android:name=".ui.glass.GlassPreviewActivity"
+            android:exported="true"
+            android:label="玻璃预览"
+            android:taskAffinity="${applicationId}.glass">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
