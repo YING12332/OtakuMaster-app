@@ -1,6 +1,9 @@
 package com.example.otakumaster.ui.screens.settings
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.material3.MaterialTheme
+import com.example.otakumaster.ui.screens.home.layout.HomeWallpaper
+import com.example.otakumaster.ui.screens.home.layout.HomeWallpaperLayer
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -18,13 +21,16 @@ import com.example.otakumaster.ui.theme.isOtakuInDarkTheme
 @Composable
 internal fun AppearanceBanner(
     modifier: Modifier = Modifier,
+    wallpaper: HomeWallpaper? = null,
     overlay: @Composable BoxScope.() -> Unit
 ) {
     val dark = isOtakuInDarkTheme()
     OtakuGlassHost(
         modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)),
         background = {
-            Canvas(Modifier.fillMaxSize()) {
+            if (wallpaper != null) {
+                HomeWallpaperLayer(wallpaper, MaterialTheme.colorScheme.background, null, Modifier.fillMaxSize())
+            } else Canvas(Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
                 val sky = if (dark) listOf(0xFF132842, 0xFF555087, 0xFFE890A5)

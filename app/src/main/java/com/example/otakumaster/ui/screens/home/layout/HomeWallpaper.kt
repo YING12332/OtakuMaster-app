@@ -24,6 +24,7 @@ data class HomeWallpaper(
 )
 
 internal val LocalHomeWallpaperSource = compositionLocalOf<Backdrop?> { null }
+internal val LocalHasHomeWallpaper = compositionLocalOf { false }
 
 @Composable
 internal fun HomeWallpaperLayer(

@@ -141,7 +141,7 @@ internal fun AnimeTimelineContent(snapshot: AnimeTimelineSnapshot?, loading: Boo
             // 固定首选尺寸，记录数量及标题展开不改变弹窗大小；实际窗口约束优先。
             Surface(Modifier.size(width, height).testTag("anime_timeline_dialog"), shape = OtakuDialogShape,
                 color = palette.container, contentColor = palette.title, tonalElevation = 0.dp, shadowElevation = 6.dp) {
-                BoxWithConstraints(Modifier.fillMaxSize()) {
+                TimelineGlass {
                     val compact = maxHeight < (420f * fontScale).dp || maxWidth < 270.dp
                     val padding = if (maxWidth < 326.dp || compact) 15.dp else 22.dp
                     // 极短窗口把标题与元数据放到列表内；关闭和痕迹开关仍固定在顶部。

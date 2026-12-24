@@ -18,6 +18,10 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.otakumaster.core.ThemeMode
+import com.example.otakumaster.core.GlassLocation
+import com.example.otakumaster.ui.glass.GlassScope
+import com.example.otakumaster.ui.glass.LocalGlassSettings
+import androidx.compose.runtime.CompositionLocalProvider
 import com.example.otakumaster.ui.screens.settings.AppearanceViewModel
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -80,8 +84,11 @@ class MainActivity : ComponentActivity() {
                 val bars = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)
                 enableEdgeToEdge(bars, bars)
             }
-            OtakuMasterTheme(darkTheme = dark, glassQuality = appearance.quality, glassTuning = appearance.tuning) {
-                MainApp(settings)
+            val global = appearance.glass.global
+            OtakuMasterTheme(darkTheme = dark, glassQuality = global.quality, glassTuning = global.tuning) {
+                CompositionLocalProvider(LocalGlassSettings provides appearance.glass) {
+                    GlassScope(GlassLocation.Navigation) { MainApp(settings) }
+                }
             }
         }
     }
@@ -651,11 +658,13 @@ private fun MainApp(settings: AppearanceViewModel) {
         // 系统安全区域统一由框架消费，不再在 NavHost 或旧底栏重复添加。
         applyWindowInsets = true
     ) { scaffold ->
-        AppNavHost(
-            navController = navController,
-            settings = settings,
-            verticalTabs = scaffold.isRailNavigation,
-            modifier = Modifier.fillMaxSize()
-        )
+        GlassScope(null) {
+            AppNavHost(
+                navController = navController,
+                settings = settings,
+                verticalTabs = scaffold.isRailNavigation,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
     }
 }

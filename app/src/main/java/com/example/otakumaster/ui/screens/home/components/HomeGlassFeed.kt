@@ -29,6 +29,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.otakumaster.ui.glass.*
 import com.example.otakumaster.ui.screens.home.layout.LocalHomeWallpaperSource
+import com.example.otakumaster.core.GlassLocation
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalInspectionMode
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
@@ -51,9 +54,13 @@ internal fun HomeGlassFeed(
     gap: Dp,
     header: (@Composable () -> Unit)?,
     controls: (@Composable () -> Unit)?,
-    items: LazyListScope.() -> Unit
+    items: LazyListScope.(remainingHeight: Dp) -> Unit
 ) {
-    val feedLayer = if (controls != null) rememberGlassSource() else null
+    val toolbarProfile = glassAt(GlassLocation.Controls)
+    val cardProfile = glassAt(GlassLocation.Cards)
+    val glassCards = cardProfile.quality != GlassQuality.Off && controls != null &&
+        LocalView.current.isHardwareAccelerated && !LocalInspectionMode.current
+    val feedLayer = if (controls != null) rememberGlassSource(toolbarProfile.quality) else null
     val wallpaper = LocalHomeWallpaperSource.current
     val source = if (wallpaper != null && feedLayer != null) {
         rememberCombinedBackdrop(wallpaper, feedLayer)
@@ -65,7 +72,8 @@ internal fun HomeGlassFeed(
     val scroll = rememberScrollState()
     SubcomposeLayout(Modifier.fillMaxSize().clipToBounds()) { bounds ->
         val toolbar = if (controls == null) null else subcompose("toolbar") {
-            CompositionLocalProvider(LocalGlassSource provides source) {
+            CompositionLocalProvider(LocalGlassSource provides source,
+                LocalGlassQuality provides toolbarProfile.quality, LocalGlassTuning provides toolbarProfile.tuning) {
                 Box(Modifier.fillMaxWidth().heightIn(max = controlsMaxHeight)
                     .testTag("home_pinned_controls")
                     .scrollable(state, Orientation.Vertical, reverseDirection = true)) {
@@ -87,20 +95,26 @@ internal fun HomeGlassFeed(
             }
         }.single().measure(bounds.copy(minHeight = 0))
         val reserved = (toolbar?.height ?: 0).toDp()
+        // 反馈只有一行，首帧就要填满工具栏以下的空间，避免短列表被迫向前回滚。
+        val remainingHeight = if (header != null && toolbar != null) {
+            (bounds.maxHeight - toolbar.height - padding.calculateBottomPadding().roundToPx())
+                .coerceAtLeast(0).toDp()
+        } else 0.dp
         val feed = subcompose("feed") {
             val background = when {
                 feedLayer == null -> Modifier
                 wallpaper != null -> Modifier.layerBackdrop(feedLayer)
                 else -> Modifier.layerBackdrop(feedLayer).background(colors.background)
             }
-            CompositionLocalProvider(LocalHomeGlassCards provides (source != null)) {
+            CompositionLocalProvider(LocalHomeGlassCards provides glassCards,
+                LocalGlassQuality provides cardProfile.quality, LocalGlassTuning provides cardProfile.tuning) {
                 LazyColumn(state = state, modifier = Modifier.fillMaxSize().testTag("home_library_feed")
                     .then(background), contentPadding = padding) {
                     if (header != null) item(key = "home_header", contentType = "header") { header() }
                     if (controls != null) stickyHeader(key = pinnedKey, contentType = "controls") {
                         Spacer(Modifier.fillMaxWidth().height(reserved))
                     }
-                    items()
+                    items(remainingHeight)
                 }
             }
         }.single().measure(bounds)

@@ -15,6 +15,8 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import com.example.otakumaster.core.GlassLocation
+import com.example.otakumaster.ui.glass.GlassScope
 import com.example.otakumaster.ui.screens.home.components.HomeTopRegion
 import com.example.otakumaster.ui.screens.home.model.HomeStatisticsState
 import com.example.otakumaster.ui.screens.home.model.HomeView
@@ -47,9 +49,11 @@ fun HomeDualViewLayout(
         wallpaper = wallpaper, feedOwnsPadding = effectiveView == HomeView.Library) { info, _ ->
         val sharedHeader: @Composable () -> Unit = {
             Box(Modifier.fillMaxWidth().padding(bottom = info.sectionSpacing)) {
-                HomeTopRegion(statistics, effectiveView, onViewChange, available,
-                    compact = info.isCompactHeight, onRetryStatistics = onRetryStatistics,
-                    headerAction = headerAction)
+                GlassScope(GlassLocation.Header) {
+                    HomeTopRegion(statistics, effectiveView, onViewChange, available,
+                        compact = info.isCompactHeight, onRetryStatistics = onRetryStatistics,
+                        headerAction = headerAction)
+                }
             }
         }
         AnimatedContent(targetState = effectiveView, modifier = Modifier.fillMaxSize(),

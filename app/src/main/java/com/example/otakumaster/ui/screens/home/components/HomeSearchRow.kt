@@ -1,7 +1,8 @@
 package com.example.otakumaster.ui.screens.home.components
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
+import com.example.otakumaster.ui.components.action.MenuAction
+import com.example.otakumaster.ui.components.action.OtakuActionMenu
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.focus.onFocusChanged
@@ -12,7 +13,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,8 +30,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,7 +48,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.otakumaster.R
@@ -440,113 +437,12 @@ fun HomeSearchRow(
                 }
             }
 
-            DropdownMenu(
-
-                expanded = addMenuExpanded,
-
-                onDismissRequest = {
-
-                    // 点击空白处/返回键：
-                    // 关闭菜单，并把 + 转回去。
-                    addMenuExpanded = false
-                },
-
-                shape = RoundedCornerShape(22.dp),
-                containerColor = scheme.surface,
-                shadowElevation = 8.dp,
-                border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = .55f))
-
-                // 不再使用固定 100.dp 宽度。
-                //
-                // 菜单宽度由实际文字内容及
-                // DropdownMenu 自身的测量约束决定。
-                //
-                // 避免大字体环境下菜单文字被裁切。
-
-            ) {
-
-                DropdownMenuItem(
-
-                    text = {
-
-                        Text(
-
-                            text = "添加番剧",
-
-                            style =
-                                MaterialTheme
-                                    .typography
-                                    .bodyMedium,
-
-                            fontWeight = FontWeight.Medium,
-
-                            color =
-                                MaterialTheme
-                                    .colorScheme
-                                    .onSurface
-                        )
-                    },
-
-                    onClick = {
-
-                        addMenuExpanded = false
-
-                        onAddAnimeClick()
-                    },
-
-                    modifier = Modifier
-
-                        .heightIn(min = 40.dp),
-
-                    contentPadding = PaddingValues(
-
-                        horizontal = 16.dp,
-
-                        vertical = 8.dp
-                    )
-                )
-
-                DropdownMenuItem(
-
-                    text = {
-
-                        Text(
-
-                            text = "管理系列",
-
-                            style =
-                                MaterialTheme
-                                    .typography
-                                    .bodyMedium,
-
-                            fontWeight = FontWeight.Medium,
-
-                            color =
-                                MaterialTheme
-                                    .colorScheme
-                                    .onSurface
-                        )
-                    },
-
-                    onClick = {
-
-                        addMenuExpanded = false
-
-                        onAddSeriesClick()
-                    },
-
-                    modifier = Modifier
-
-                        .heightIn(min = 40.dp),
-
-                    contentPadding = PaddingValues(
-
-                        horizontal = 16.dp,
-
-                        vertical = 8.dp
-                    )
-                )
-            }
+            OtakuActionMenu(
+                addMenuExpanded,
+                { addMenuExpanded = false },
+                MenuAction("添加番剧", onClick = onAddAnimeClick),
+                MenuAction("管理系列", onClick = onAddSeriesClick)
+            )
         }
     }
 }

@@ -1,6 +1,8 @@
 package com.example.otakumaster.ui.screens.home.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,7 +56,14 @@ fun HomeStatisticsRow(
             constraints.maxWidth.toLong() >= numberWidth.toLong() + labelWidth + with(density) { 40.dp.roundToPx() }
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             if (three) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                val separators = if (!dense) Modifier else Modifier.drawBehind {
+                    for (i in 1..2) {
+                        val x = (size.width + gap.toPx()) * i / 3f - gap.toPx() / 2
+                        drawLine(colors.onSurface.copy(alpha = .15f),
+                            Offset(x, size.height * .23f), Offset(x, size.height * .77f), 1.dp.toPx())
+                    }
+                }
+                Row(Modifier.fillMaxWidth().then(separators), horizontalArrangement = Arrangement.spacedBy(gap)) {
                     labels.indices.forEach { i ->
                         HomeStatisticCard(labels[i], values[i], accents[i], Modifier.weight(1f),
                             animateNumbers = animateNumbers, unknownDescription = unknown, dense = dense)

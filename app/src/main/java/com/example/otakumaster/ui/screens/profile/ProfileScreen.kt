@@ -143,7 +143,7 @@ fun ProfileScreen(onSettings: () -> Unit) {
                         Modifier.align(Alignment.BottomCenter).padding(12.dp),
                         shape = RoundedCornerShape(20.dp)
                     ) {
-                        ProfileAction(Icons.Outlined.Settings, "设置", "主题模式与液态玻璃", onSettings)
+                        ProfileAction(Icons.Outlined.Settings, "设置", "主题模式、首页背景与液态玻璃", onSettings)
                     }
                 }
                 Text("本地存档", Modifier.padding(start = 6.dp, top = 24.dp, bottom = 10.dp),

@@ -1,5 +1,7 @@
 package com.example.otakumaster.ui.screens.detail
 
+import com.example.otakumaster.ui.components.action.MenuAction
+import com.example.otakumaster.ui.components.action.OtakuActionMenu
 import android.annotation.SuppressLint
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -42,6 +44,10 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.CompositionLocalProvider
+import com.example.otakumaster.ui.glass.GlassStyle
+import com.example.otakumaster.ui.glass.OtakuGlassSurface
+import com.example.otakumaster.ui.screens.home.components.LocalHomeGlassCards
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewList
@@ -207,6 +213,7 @@ fun SeriesDetailScreen(
         // 沿用系列详情原有 840dp 宽屏门槛；宽屏时标题栏只属于左侧作品列。
         val wide = maxWidth >= 840.dp
         Scaffold(
+            containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0),
             topBar = {
                 if (!wide) {
@@ -225,7 +232,6 @@ fun SeriesDetailScreen(
         ) { innerPadding ->
             Box(
                 Modifier.padding(innerPadding).fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
             ) {
                 val snapshot = session.snapshot
                 if (wide) {
@@ -432,7 +438,7 @@ private fun SeriesDetailTopBar(
     testTag: String
 ) {
     TopAppBar(
-        modifier = Modifier.testTag(testTag),
+        modifier = Modifier.detailBar().testTag(testTag),
         title = {
             Text("系列详情", fontWeight = FontWeight.Bold, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
@@ -447,27 +453,17 @@ private fun SeriesDetailTopBar(
                 IconButton(enabled = canAct, onClick = { onMoreExpandedChange(true) }) {
                     Icon(Icons.Default.MoreVert, contentDescription = "更多操作")
                 }
-                DetailDropdownMenu(
-                    expanded = moreExpanded && canAct,
-                    onDismissRequest = { onMoreExpandedChange(false) }
-                ) {
-                    DropdownMenuItem(text = { Text("编辑系列") }, onClick = {
-                        onMoreExpandedChange(false)
-                        onEdit()
-                    })
-                    DropdownMenuItem(
-                        text = { Text("删除系列", color = MaterialTheme.colorScheme.error) },
-                        onClick = {
-                            onMoreExpandedChange(false)
-                            onDelete()
-                        }
-                    )
-                }
+                OtakuActionMenu(
+                    moreExpanded && canAct,
+                    { onMoreExpandedChange(false) },
+                    MenuAction("编辑系列", onClick = onEdit),
+                    MenuAction("删除系列", destructive = true, onClick = onDelete)
+                )
             }
         },
         windowInsets = WindowInsets(0),
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = if (detailGlass) Color.Transparent else MaterialTheme.colorScheme.surface
         )
     )
 }
@@ -777,15 +773,14 @@ internal fun SeriesMobileDetailFeed(
                         .testTag("series_detail_intro"),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    SeriesIntro(snapshot)
-                    SeriesStatusSummary(snapshot)
+                    SeriesOverview(snapshot)
                 }
             }
 
             stickyHeader(key = "series_detail_view_switcher", contentType = "series_view_switcher") {
                 Box(
                     Modifier.fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.background)
+                        .detailStickyBackground()
                         .onSizeChanged { switcherHeightPx = it.height }
                         .padding(horizontal = horizontalPadding, vertical = 4.dp)
                         .testTag("series_view_switcher_sticky")
@@ -1160,8 +1155,7 @@ private fun SeriesWorksHeader(
     showViewSwitcher: Boolean
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SeriesIntro(snapshot)
-        SeriesStatusSummary(snapshot)
+        SeriesOverview(snapshot)
         if (showViewSwitcher) {
             SeriesDetailViewSwitcher(snapshot.animeList.size, snapshot.traces.size,
                 selectedView, onViewChange)
@@ -1178,18 +1172,20 @@ private fun SeriesAnimeCard(
     enabled: Boolean,
     onClick: () -> Unit
 ) {
-    HomeTextCard(
-        title = anime.title,
-        stableKey = anime.id,
-        sub = anime.currentStatus.toSeriesZhStatus(),
-        isSeries = false,
-        onClick = onClick,
-        context = context,
-        displayMode = displayMode,
-        enabled = enabled,
-        episode = anime.episode,
-        tags = anime.tags
-    )
+    CompositionLocalProvider(LocalHomeGlassCards provides detailGlass) {
+        HomeTextCard(
+            title = anime.title,
+            stableKey = anime.id,
+            sub = anime.currentStatus.toSeriesZhStatus(),
+            isSeries = false,
+            onClick = onClick,
+            context = context,
+            displayMode = displayMode,
+            enabled = enabled,
+            episode = anime.episode,
+            tags = anime.tags
+        )
+    }
 }
 
 @Composable
@@ -1214,8 +1210,7 @@ private fun SeriesTracesPane(
         if (includeSeriesHeader) {
             item(key = "series_trace_intro") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    SeriesIntro(snapshot)
-                    SeriesStatusSummary(snapshot)
+                    SeriesOverview(snapshot)
                     SeriesDetailViewSwitcher(snapshot.animeList.size, snapshot.traces.size,
                         selectedView, onViewChange)
                 }
@@ -1246,12 +1241,22 @@ private fun SeriesTracesPane(
 
 @SuppressLint("UnusedBoxWithConstraintsScope")
 @Composable
+private fun SeriesOverview(snapshot: SeriesDetailSnapshot) {
+    DetailOverview {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SeriesIntro(snapshot)
+            SeriesStatusSummary(snapshot)
+        }
+    }
+}
+
+@Composable
 internal fun SeriesIntro(snapshot: SeriesDetailSnapshot) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val coverWidth = (maxWidth * .34f).coerceIn(88.dp, 156.dp)
+        val coverWidth = (maxWidth * .34f).coerceIn(minOf(88.dp, maxWidth * .38f), 156.dp)
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (maxWidth < 300.dp) 10.dp else 16.dp),
             verticalAlignment = Alignment.Top
         ) {
             OtakuAnimeCover(
@@ -1263,7 +1268,8 @@ internal fun SeriesIntro(snapshot: SeriesDetailSnapshot) {
             )
             Column(Modifier.weight(1f).padding(top = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(snapshot.series.name, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                Text(snapshot.series.name, style = if (detailGlass) MaterialTheme.typography.headlineSmall
+                    else MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.testTag("series_detail_name"))
                 Text("共 ${snapshot.animeList.size} 部番剧",
@@ -1380,22 +1386,24 @@ internal fun SeriesDetailViewSwitcher(
                     }
                 )
         ) {
-            Box(
-                Modifier.align(Alignment.Center).fillMaxWidth().height(trackHeight)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .border(.5.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-            )
-
-            // 唯一滑块沿共用导航物理状态移动；文字层保持独立点击和无障碍语义。
-            Box(
-                Modifier.align(Alignment.CenterStart)
-                    .graphicsLayer { translationX = activeSliderState.offsetPx(geometry) }
-                    .width(itemWidth).height(sliderHeight)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = .20f))
-                    .testTag("series_view_slider")
-            )
+            val scheme = MaterialTheme.colorScheme
+            val track = Modifier.align(Alignment.Center).fillMaxWidth().height(trackHeight)
+            // 手势、整页横滑与视觉滑块仍然使用同一套位移和点击区域。
+            val thumb = Modifier.align(Alignment.CenterStart)
+                .graphicsLayer { translationX = activeSliderState.offsetPx(geometry) }
+                .width(itemWidth).height(sliderHeight).testTag("series_view_slider")
+            if (detailGlass) {
+                OtakuGlassSurface(track, GlassStyle.Regular, CircleShape, exportSurface = true) {
+                    Box(Modifier.fillMaxSize().background(scheme.surface.copy(alpha = .44f)))
+                    OtakuGlassSurface(thumb, GlassStyle.Clear, CircleShape) {
+                        Box(Modifier.fillMaxSize().background(scheme.primary.copy(alpha = .20f)))
+                    }
+                }
+            } else {
+                Box(track.clip(CircleShape).background(scheme.surfaceVariant)
+                    .border(.5.dp, scheme.outlineVariant, CircleShape))
+                Box(thumb.clip(CircleShape).background(scheme.primary.copy(alpha = .20f)))
+            }
 
             Row(Modifier.fillMaxSize()) {
                 SeriesDetailView.entries.forEachIndexed { index, view ->
@@ -1457,7 +1465,8 @@ internal fun SeriesWorksToolbar(
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.weight(1f))
         Row(
-            Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+            Modifier.clip(RoundedCornerShape(if (detailGlass) 20.dp else 12.dp))
+                .background(if (detailGlass) detailReadingColor() else MaterialTheme.colorScheme.surfaceVariant)
                 .padding(3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

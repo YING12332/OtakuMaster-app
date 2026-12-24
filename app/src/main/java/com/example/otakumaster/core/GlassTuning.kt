@@ -39,3 +39,28 @@ data class GlassTuning private constructor(private val levels: Map<GlassParamete
 }
 
 data class GlassProfile(val quality: GlassQuality, val tuning: GlassTuning)
+
+enum class GlassLocation(val key: String) {
+    Navigation("navigation"),
+    Header("home_header"),
+    Controls("home_controls"),
+    Cards("home_cards"),
+    AnimeDetail("anime_detail"),
+    SeriesDetail("series_detail"),
+    Profile("profile")
+}
+
+/** 未设置质量即跟随全局。切换到其他档位时保留此位置上次调节的数值。 */
+data class GlassSettings(
+    val global: GlassProfile,
+    val overrides: Map<GlassLocation, GlassQuality> = emptyMap(),
+    val adjustments: Map<GlassLocation, GlassTuning> = emptyMap()
+) {
+    fun tuning(location: GlassLocation?) = adjustments[location] ?: global.tuning
+
+    fun resolve(location: GlassLocation?): GlassProfile {
+        val quality = overrides[location] ?: return global
+        val tuning = tuning(location)
+        return GlassProfile(if (quality == GlassQuality.Custom) tuning.quality else quality, tuning)
+    }
+}

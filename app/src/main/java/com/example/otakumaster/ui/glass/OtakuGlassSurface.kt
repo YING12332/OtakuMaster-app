@@ -14,6 +14,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
@@ -49,15 +51,30 @@ fun OtakuGlassSurface(
 ) {
     val source = LocalGlassSource.current
     val quality = if (source == null) GlassQuality.Off else LocalGlassQuality.current
+    val exported = if (exportSurface && quality != GlassQuality.Off) rememberLayerBackdrop() else null
+    val surface = modifier.glassFinish(source, style, shape, exported)
+    CompositionLocalProvider(LocalGlassSource provides (exported ?: source)) {
+        Box(surface, content = content)
+    }
+}
+
+/** 允许现有卡片直接在自身背景上绘制材质，共享一份独立于列表的采样源。 */
+@Composable
+internal fun Modifier.glassFinish(
+    source: Backdrop?,
+    style: GlassStyle,
+    shape: RoundedCornerShape,
+    exported: LayerBackdrop? = null
+): Modifier {
+    val quality = if (source == null) GlassQuality.Off else LocalGlassQuality.current
     val custom = quality == GlassQuality.Custom
     val full = quality == GlassQuality.Full || custom
     val material = glassMaterial(style, quality)
     val tuning = material.tuning
-    val exported = if (exportSurface && quality != GlassQuality.Off) rememberLayerBackdrop() else null
-    val surface = if (source == null || quality == GlassQuality.Off) {
-        modifier.clip(shape).background(material.tint)
+    return if (source == null || quality == GlassQuality.Off) {
+        clip(shape).background(material.tint)
     } else {
-        modifier.drawBackdrop(
+        drawBackdrop(
             backdrop = source,
             shape = { shape },
             effects = effects@{
@@ -113,8 +130,5 @@ fun OtakuGlassSurface(
                 }
             }
         )
-    }
-    CompositionLocalProvider(LocalGlassSource provides (exported ?: source)) {
-        Box(surface, content = content)
     }
 }

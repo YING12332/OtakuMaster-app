@@ -18,6 +18,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import com.example.otakumaster.ui.glass.rememberGlassSource
+import com.example.otakumaster.ui.glass.glassAt
+import com.example.otakumaster.core.GlassLocation
+import com.example.otakumaster.core.GlassQuality
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -197,7 +200,12 @@ fun HomeScreenLayout(
         val availableHeight = maxHeight
 
         // 先按未被输入法压缩的窗口计算模式与宽度，键盘只改变内部列表的可用高度。
-        val imageSource = if (wallpaper == null) null else rememberGlassSource()
+        val controls = glassAt(GlassLocation.Controls).quality
+        val cards = glassAt(GlassLocation.Cards).quality
+        val headerQuality = glassAt(GlassLocation.Header).quality
+        val imageSource = if (wallpaper == null) null else
+            rememberGlassSource(listOf(controls, cards, headerQuality).firstOrNull { it != GlassQuality.Off }
+                ?: GlassQuality.Off)
         if (wallpaper != null) {
             HomeWallpaperLayer(wallpaper, containerColor, imageSource, Modifier.matchParentSize())
         }
@@ -336,7 +344,8 @@ fun HomeScreenLayout(
 
             ) {
 
-                CompositionLocalProvider(LocalHomeWallpaperSource provides imageSource) {
+                CompositionLocalProvider(LocalHomeWallpaperSource provides imageSource,
+                    LocalHasHomeWallpaper provides (wallpaper != null)) {
                     content(layoutInfo, if (layoutInfo.hasScrollableHeader) headerContent else null)
                 }
             }

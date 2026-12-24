@@ -1,5 +1,7 @@
 package com.example.otakumaster.ui.screens.detail
 
+import com.example.otakumaster.ui.components.action.MenuAction
+import com.example.otakumaster.ui.components.action.OtakuActionMenu
 import android.annotation.SuppressLint
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -21,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.ArrowBackIosNew
@@ -132,6 +135,7 @@ fun AnimeDetailScreen(navController: NavHostController, animeId: String) {
         val wideLayout = maxWidth >= (600f + 280f * (fontScale - 1f).coerceAtLeast(0f)).dp
 
         Scaffold(
+            containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0),
             topBar = {
                 if (!wideLayout) {
@@ -150,8 +154,7 @@ fun AnimeDetailScreen(navController: NavHostController, animeId: String) {
             }
         ) { padding ->
             Box(
-                Modifier.padding(padding).fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background),
+                Modifier.padding(padding).fillMaxSize(),
                 contentAlignment = Alignment.TopCenter
             ) {
                 val snapshot = session.snapshot
@@ -279,7 +282,7 @@ private fun AnimeDetailTopBar(
     testTag: String
 ) {
     TopAppBar(
-        modifier = Modifier.testTag(testTag),
+        modifier = Modifier.detailBar().testTag(testTag),
         title = {
             Text("番剧详情", fontWeight = FontWeight.Bold, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
@@ -298,27 +301,17 @@ private fun AnimeDetailTopBar(
                 IconButton(enabled = enabled, onClick = { onMoreExpandedChange(true) }) {
                     Icon(Icons.Default.MoreVert, contentDescription = "更多操作")
                 }
-                DetailDropdownMenu(
-                    expanded = moreExpanded && enabled,
-                    onDismissRequest = { onMoreExpandedChange(false) }
-                ) {
-                    DropdownMenuItem(text = { Text("编辑番剧") }, onClick = {
-                        onMoreExpandedChange(false)
-                        onEdit()
-                    })
-                    DropdownMenuItem(
-                        text = { Text("删除番剧", color = MaterialTheme.colorScheme.error) },
-                        onClick = {
-                            onMoreExpandedChange(false)
-                            onDelete()
-                        }
-                    )
-                }
+                OtakuActionMenu(
+                    moreExpanded && enabled,
+                    { onMoreExpandedChange(false) },
+                    MenuAction("编辑番剧", onClick = onEdit),
+                    MenuAction("删除番剧", destructive = true, onClick = onDelete)
+                )
             }
         },
         windowInsets = WindowInsets(0),
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = if (detailGlass) Color.Transparent else MaterialTheme.colorScheme.surface
         )
     )
 }
@@ -364,7 +357,9 @@ internal fun DetailBody(snapshot: AnimeDetailSnapshot, enabled: Boolean, expande
     val infoState = rememberLazyListState()
     val tracesState = rememberLazyListState()
     val info: LazyListScope.() -> Unit = {
-        item(key = "detail_header") { DetailHeader(snapshot, enabled, onStatus, onSeries, onAddSeries) }
+        item(key = "detail_header") {
+            DetailOverview { DetailHeader(snapshot, enabled, onStatus, onSeries, onAddSeries) }
+        }
         item(key = "detail_info") { DetailInformation(snapshot.anime, expanded, onToggle) }
         if (refreshFailed) item(key = "detail_refresh_error") {
             Column {
@@ -376,7 +371,7 @@ internal fun DetailBody(snapshot: AnimeDetailSnapshot, enabled: Boolean, expande
     val traces: LazyListScope.() -> Unit = {
         item(key = "detail_trace_header") { AnimeTraceHeader(snapshot.traces.size, enabled, onAddTrace) }
         if (snapshot.traces.isEmpty()) item(key = "detail_trace_empty") {
-            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface,
+            Surface(shape = RoundedCornerShape(if (detailGlass) 20.dp else 12.dp), color = detailReadingColor(),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                 Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                     Text("暂无痕迹", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -425,18 +420,21 @@ internal fun DetailHeader(snapshot: AnimeDetailSnapshot, enabled: Boolean, onSta
     val scale = LocalDensity.current.fontScale
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val coverWidth = (maxWidth * (if (scale > 1.5f) .25f else .34f)).coerceAtMost(156.dp)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+        val glass = detailGlass
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (maxWidth < 300.dp) 10.dp else 16.dp), verticalAlignment = Alignment.Top) {
             OtakuAnimeCover(title = a.title, stableKey = a.id, format = OtakuCoverFormat.DetailPortrait,
-                coverType = OtakuCoverType.Anime, modifier = Modifier.width(coverWidth), shape = RoundedCornerShape(12.dp))
+                coverType = OtakuCoverType.Anime, modifier = Modifier.width(coverWidth), shape = RoundedCornerShape(if (glass) 18.dp else 12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(a.title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold,
+                Text(a.title, style = if (glass) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
                         onClick = {}, onLongClick = { copyTextToClipboard(context, a.title) }))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
                     DetailStatusButton(a.currentStatus, enabled, onStatus)
                     a.episode?.takeIf { it > 0 }?.let { episode ->
                         Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-                            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            Surface(shape = RoundedCornerShape(if (glass) 20.dp else 12.dp),
+                                color = if (glass) detailReadingColor() else MaterialTheme.colorScheme.surfaceContainerHigh,
                                 modifier = Modifier.testTag("detail_episode")) {
                                 Text("第 $episode 集", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge)
                             }
@@ -509,7 +507,7 @@ private fun DetailStatusButton(status: String, enabled: Boolean, onStatus: (Stri
             .clickable(enabled = enabled, role = Role.Button, interactionSource = remember { MutableInteractionSource() },
                 indication = null, onClick = { menu = true }).testTag("detail_status"),
             contentAlignment = Alignment.Center) {
-            Surface(shape = RoundedCornerShape(12.dp), color = palette.background) {
+            Surface(shape = RoundedCornerShape(if (detailGlass) 20.dp else 12.dp), color = palette.background) {
                 Text(status.toDetailZhStatus(), Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                     color = foreground, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
             }
@@ -529,13 +527,16 @@ internal fun DetailInformation(a: AnimeEntity, expanded: Boolean, onToggle: () -
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     val angle by animateFloatAsState(if (expanded) 180f else 0f, tween(OtakuMotion.SelectionChange), label = "detail_arrow")
-    Surface(shape = RoundedCornerShape(12.dp), color = scheme.surface, border = BorderStroke(1.dp, scheme.outlineVariant)) {
+    val glass = detailGlass
+    Surface(shape = RoundedCornerShape(if (glass) 20.dp else 12.dp), color = detailReadingColor(),
+        border = BorderStroke(1.dp, if (glass) scheme.surface.copy(alpha = .72f) else scheme.outlineVariant)) {
         Column(Modifier.fillMaxWidth()) {
-            Row(Modifier.fillMaxWidth().background(scheme.primaryContainer).clickable(role = Role.Button, onClick = onToggle)
+            Row(Modifier.fillMaxWidth().background(if (glass) scheme.surface.copy(alpha = .45f) else scheme.primaryContainer)
+                .clickable(role = Role.Button, onClick = onToggle)
                 .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp).testTag("detail_info_toggle"),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text("详细信息", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                    color = scheme.onPrimaryContainer)
+                    color = if (glass) scheme.onSurface else scheme.onPrimaryContainer)
                 Icon(Icons.Default.KeyboardArrowDown, contentDescription = if (expanded) "收起" else "展开",
                     modifier = Modifier.rotate(angle), tint = scheme.onPrimaryContainer)
             }

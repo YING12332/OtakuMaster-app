@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -42,7 +43,7 @@ internal fun AnimeTraceHeader(count: Int, enabled: Boolean, onAdd: () -> Unit) {
             Text("痕迹", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text("$count 条记录", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Button(onClick = onAdd, enabled = enabled, shape = RoundedCornerShape(12.dp),
+        Button(onClick = onAdd, enabled = enabled, shape = RoundedCornerShape(if (detailGlass) 26.dp else 12.dp),
             modifier = Modifier.heightIn(min = 48.dp).testTag("detail_add_trace"),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = Color.White)) {
@@ -93,7 +94,9 @@ internal fun AnimeTraceCard(item: AnimeTextEntryEntity, source: String, enabled:
             }
             .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
                 onClick = { copy() }, onLongClick = { openMenu() }),
-            colors = CardDefaults.cardColors(containerColor = scheme.surface)) {
+            shape = if (detailGlass) RoundedCornerShape(20.dp) else CardDefaults.shape,
+            border = if (detailGlass) BorderStroke(1.dp, scheme.surface.copy(alpha = .72f)) else null,
+            colors = CardDefaults.cardColors(containerColor = detailReadingColor(), contentColor = scheme.onSurface)) {
             Column(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 10.dp, start = 20.dp, end = 20.dp)) {
                 Text(item.content, fontSize = 16.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

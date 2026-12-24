@@ -27,6 +27,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.otakumaster.ui.glass.GlassStyle
+import com.example.otakumaster.ui.glass.LocalGlassQuality
+import com.example.otakumaster.ui.glass.glassFinish
+import com.example.otakumaster.ui.glass.glassMaterial
+import com.example.otakumaster.ui.screens.home.layout.LocalHomeWallpaperSource
 import com.example.otakumaster.core.search.SearchRange
 import com.example.otakumaster.ui.components.cover.OtakuAnimeCover
 import com.example.otakumaster.ui.components.cover.OtakuCoverFormat
@@ -64,7 +69,9 @@ internal fun HomeTextCard(
     val scheme = MaterialTheme.colorScheme
     val radius = if (glass) 22.dp else 15.dp
     val shape = RoundedCornerShape(radius)
-    // 卡片仅用渐变与边缘高光，不创建独立的背景采样层。
+    val wallpaper = if (glass) LocalHomeWallpaperSource.current else null
+    val material = glassMaterial(GlassStyle.Regular, LocalGlassQuality.current)
+    // 纯色背景保留轻量高光。选图后，各卡片从同一张固定壁纸采样，不采样列表自身。
     val finish = if (glass) {
         val pressed by interactionSource.collectIsPressedAsState()
         val scale = animateFloatAsState(if (pressed) .974f else 1f, label = "homeCardPress")
@@ -72,14 +79,19 @@ internal fun HomeTextCard(
             Brush.linearGradient(listOf(Color.White.copy(alpha = .58f),
                 scheme.outlineVariant.copy(alpha = .3f), scheme.primary.copy(alpha = .16f)))
         }
-        Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
-            .border(.8.dp, rim, shape)
+        val motion = Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+        if (wallpaper != null) motion.glassFinish(wallpaper, GlassStyle.Regular, shape)
+        else motion.border(material.highlightWidth, rim, shape)
     } else Modifier.shadow(1.dp, shape, clip = false)
     ElevatedCard(
         shape = shape,
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = if (glass) scheme.surface.copy(alpha = .78f) else scheme.surface,
+            containerColor = when {
+                !glass -> scheme.surface
+                wallpaper != null -> scheme.surface.copy(alpha = .36f)
+                else -> scheme.surface.copy(alpha = (.66f + material.tint.alpha / 3f).coerceAtMost(1f))
+            },
             contentColor = scheme.onSurface
         ),
         modifier = Modifier.fillMaxWidth().then(finish)

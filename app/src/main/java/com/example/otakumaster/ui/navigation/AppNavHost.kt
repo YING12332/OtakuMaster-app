@@ -1,6 +1,11 @@
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.otakumaster.core.GlassLocation
+import com.example.otakumaster.ui.glass.GlassScope
+import com.example.otakumaster.ui.screens.settings.asHomeWallpaper
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -25,6 +30,7 @@ import com.example.otakumaster.ui.screens.add.AddSeriesScreen
 import com.example.otakumaster.ui.screens.detail.EditAnimeScreen
 import com.example.otakumaster.ui.screens.detail.AnimeDetailScreen
 import com.example.otakumaster.ui.screens.detail.SeriesDetailScreen
+import com.example.otakumaster.ui.screens.detail.DetailScene
 
 @Composable
 fun AppNavHost(
@@ -49,13 +55,15 @@ fun AppNavHost(
     ) {
         // 一级页面的导航占位由 OtakuNavigationScaffold 统一提供。
         composable(AppRoute.Home.route) { homeEntry ->
+            val background by settings.wallpaper.collectAsStateWithLifecycle()
             Box(
                 modifier = Modifier
                     .fillMaxSize()
             ) {
                 HomeScreen(
                     navController = navController,
-                    homeEntry = homeEntry
+                    homeEntry = homeEntry,
+                    wallpaper = background.asHomeWallpaper()
                 )
             }
         }
@@ -74,9 +82,11 @@ fun AppNavHost(
                 modifier = Modifier
                     .fillMaxSize()
             ) {
-                ProfileScreen(onSettings = {
-                    navController.navigate(AppRoute.Settings.route) { launchSingleTop = true }
-                })
+                GlassScope(GlassLocation.Profile) {
+                    ProfileScreen(onSettings = {
+                        navController.navigate(AppRoute.Settings.route) { launchSingleTop = true }
+                    })
+                }
             }
         }
 
@@ -107,17 +117,22 @@ fun AppNavHost(
             arguments = listOf(navArgument("seriesId") { type = NavType.StringType })
         ) { backStackEntry ->
             val seriesId = backStackEntry.arguments?.getString("seriesId")!!
-            SeriesDetailScreen(
-                navController = navController,
-                seriesId = seriesId
-            )
+            GlassScope(GlassLocation.SeriesDetail) {
+                DetailScene(seriesId, series = true) {
+                    SeriesDetailScreen(navController = navController, seriesId = seriesId)
+                }
+            }
         }
         composable(
             route = AppRoute.AnimeDetail.route,
             arguments = listOf(navArgument("animeId") { type = NavType.StringType })
         ) { backStackEntry ->
             val animeId = backStackEntry.arguments?.getString("animeId")!!
-            AnimeDetailScreen(navController = navController, animeId = animeId)
+            GlassScope(GlassLocation.AnimeDetail) {
+                DetailScene(animeId, series = false) {
+                    AnimeDetailScreen(navController = navController, animeId = animeId)
+                }
+            }
         }
 
     }

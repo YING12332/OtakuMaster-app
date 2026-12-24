@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -427,18 +428,14 @@ fun HomeLibraryFeed(
         }
         // 短列表/空列表也能滚到搜索栏吸顶，不必人为追加整屏空白。
         // 只计算共享头部之后的内容高度；实际测量后用尾部 Spacer 补足最小滚动范围。
-        val enableTail = scrollableHeader != null && pinnedControls != null
+        val enableTail = scrollableHeader != null && pinnedControls != null && result is HomeGridResult.Content
         val bodyKeys = remember(result, rowKeys, columns, displayMode, pinnedControls != null) {
             buildList<String> {
                 if (pinnedControls != null) add(pinnedKey)
-                when (result) {
-                    HomeGridResult.Loading -> add("home_loading")
-                    HomeGridResult.Error -> add("home_error")
-                    is HomeGridResult.Content -> {
-                        add("home_counts")
-                        if (rowKeys.isEmpty()) add("home_empty")
-                        else rowKeys.forEach { add("${displayMode.name}_row_${it.first()}") }
-                    }
+                if (result is HomeGridResult.Content) {
+                    add("home_counts")
+                    if (rowKeys.isEmpty()) add("home_empty")
+                    else rowKeys.forEach { add("${displayMode.name}_row_${it.first()}") }
                 }
             }
         }
@@ -474,13 +471,17 @@ fun HomeLibraryFeed(
             }
         }
         HomeGlassFeed(feedState, contentPadding, pinnedKey, controlsMaxHeight, spacing / 2f,
-            scrollableHeader, pinnedControls) {
+            scrollableHeader, pinnedControls) { remainingHeight ->
             when (result) {
                 HomeGridResult.Loading -> item(key = "home_loading") {
-                    HomeGridFeedback(if (searchPresentation?.request?.keyword?.isNotEmpty() == true) "正在搜索…" else "加载中…", loading = true)
+                    Box(Modifier.heightIn(min = remainingHeight)) {
+                        HomeGridFeedback(if (searchPresentation?.request?.keyword?.isNotEmpty() == true) "正在搜索…" else "加载中…", loading = true)
+                    }
                 }
                 HomeGridResult.Error -> item(key = "home_error") {
-                    HomeGridFeedback(searchPresentation?.errorMessage ?: "加载失败，请重试", onRetry = onRetry)
+                    Box(Modifier.heightIn(min = remainingHeight)) {
+                        HomeGridFeedback(searchPresentation?.errorMessage ?: "加载失败，请重试", onRetry = onRetry)
+                    }
                 }
                 is HomeGridResult.Content -> {
                     // 顶部数量统计，跟随列表滚动。分组数不是实际系列总数。

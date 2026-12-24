@@ -1,6 +1,13 @@
 package com.example.otakumaster.ui.screens.home.components
 
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
+import com.example.otakumaster.ui.screens.home.layout.LocalHomeWallpaperSource
+import com.example.otakumaster.ui.screens.home.layout.LocalHasHomeWallpaper
 import androidx.compose.runtime.CompositionLocalProvider
 import com.example.otakumaster.ui.glass.*
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -42,7 +49,13 @@ fun HomeTopRegion(
     headerAction: (@Composable () -> Unit)? = null,
     showDecoration: Boolean = true
 ) {
-    val source = rememberGlassSource()
+    val hasWallpaper = LocalHasHomeWallpaper.current
+    val illustration = if (hasWallpaper) null else rememberGlassSource()
+    val source = when {
+        LocalGlassQuality.current == GlassQuality.Off -> null
+        hasWallpaper -> LocalHomeWallpaperSource.current
+        else -> illustration
+    }
     SubcomposeLayout(modifier.fillMaxWidth().testTag("home_top_region")) { constraints ->
         require(constraints.hasBoundedWidth) { "首页头部需要有限宽度" }
         val width = constraints.maxWidth
@@ -67,12 +80,25 @@ fun HomeTopRegion(
         val budget = resolveHomeTopRegionBudget(reference.height, body.height, switcher.height, gap, showViewSwitcher)
         val background = subcompose("visible_background") {
             Box(Modifier.fillMaxSize().testTag("home_space_card")) {
-                val sample = if (source == null) Modifier else Modifier.layerBackdrop(source)
-                HomeSpaceDecoration(Modifier.fillMaxSize().then(sample), showDecoration) { }
-                if (source != null) CompositionLocalProvider(LocalGlassSource provides source) {
-                    OtakuGlassSurface(Modifier.fillMaxSize(), style = GlassStyle.Clear) {}
+                val colors = MaterialTheme.colorScheme
+                val shape = RoundedCornerShape(24.dp)
+                if (!hasWallpaper) {
+                    val sample = if (illustration == null) Modifier else Modifier.layerBackdrop(illustration)
+                    HomeSpaceDecoration(Modifier.fillMaxSize().then(sample), showDecoration) {}
+                } else if (source == null) {
+                    Box(Modifier.matchParentSize().background(colors.surface, shape)
+                        .border(1.dp, colors.outlineVariant.copy(alpha = .5f), shape))
                 }
-                if (showDecoration) HomeSkyDetails(Modifier.matchParentSize())
+                if (source != null) CompositionLocalProvider(LocalGlassSource provides source) {
+                    OtakuGlassSurface(Modifier.fillMaxSize(), shape = shape,
+                        style = if (hasWallpaper) GlassStyle.Regular else GlassStyle.Clear) {
+                        // 保持标题与统计数字可读，留出中间的透光区域。
+                        if (hasWallpaper) Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                            listOf(colors.surface.copy(alpha = .46f), colors.surface.copy(alpha = .26f),
+                                colors.surface.copy(alpha = .56f))), shape))
+                    }
+                }
+                if (showDecoration && !hasWallpaper) HomeSkyDetails(Modifier.matchParentSize())
             }
         }.single().measure(Constraints.fixed(width, budget.cardHeight))
         // 在 LazyColumn 的普通 item 中自然测量，不挤压下方 stickyHeader 或内容区域。
@@ -94,7 +120,7 @@ private fun HomeCompactSpaceContent(
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-        val padding = minOf(8.dp, maxWidth / 10f)
+        val padding = minOf(16.dp, maxWidth / 18f)
         // 横屏/宽屏优先把身份与统计横向合并，尽可能在旧的紧凑高度预算内腾出滑块空间。
         val wideInline = maxWidth >= 620.dp * scale
         val identityWidth = if (wideInline) (maxWidth - padding * 2f - 8.dp) * .4f else maxWidth - padding * 2f
@@ -111,13 +137,14 @@ private fun HomeCompactSpaceContent(
                         }
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text("我的空间 ✦", Modifier.semantics { heading() },
-                            style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        Text("我的空间", Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                         val subtitle = when {
                             statistics == HomeStatisticsState.Loading -> "统计加载中…"
                             statistics == HomeStatisticsState.Error -> "统计尚未取得"
-                            !compact -> "记录我的动漫旅程 ♡"
+                            !compact -> "记录我的动漫旅程"
                             else -> null
                         }
                         if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall,
@@ -132,14 +159,15 @@ private fun HomeCompactSpaceContent(
             }
         }
         if (wideInline) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = padding, vertical = 4.dp),
+            Row(Modifier.fillMaxWidth().padding(horizontal = padding, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 identity(Modifier.weight(2f))
                 HomeStatisticsRow(statistics, Modifier.weight(3f), onRetry = onRetryStatistics, dense = true)
             }
         } else {
-            Column(Modifier.fillMaxWidth().padding(horizontal = padding, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            // 这里只保留最小留白，其余由父布局在原卡片高度内居中分配，给视图滑块留足空间。
+            Column(Modifier.fillMaxWidth().padding(horizontal = padding, vertical = 5.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 identity(Modifier.fillMaxWidth())
                 HomeStatisticsRow(statistics, onRetry = onRetryStatistics, dense = true)
             }

@@ -27,6 +27,7 @@ import com.example.otakumaster.core.GlassTuning
 import com.example.otakumaster.ui.glass.LocalGlassQuality
 import com.example.otakumaster.ui.glass.LocalGlassTuning
 import com.example.otakumaster.ui.glass.OtakuGlassSurface
+import com.example.otakumaster.ui.screens.home.layout.HomeWallpaper
 import kotlin.math.roundToInt
 
 internal val glassTuningSaver = Saver<GlassTuning, IntArray>(
@@ -48,6 +49,8 @@ private val sections = listOf(
 internal fun CustomGlassDialog(
     initial: GlassTuning,
     onDismiss: () -> Unit,
+    target: String = "全局默认",
+    wallpaper: HomeWallpaper? = null,
     onApply: (GlassTuning) -> Unit
 ) {
     var draft by rememberSaveable(stateSaver = glassTuningSaver) { mutableStateOf(initial) }
@@ -61,7 +64,7 @@ internal fun CustomGlassDialog(
                     LocalGlassTuning provides draft,
                     LocalGlassQuality provides draft.quality
                 ) {
-                    AppearanceBanner(modifier) {
+                    AppearanceBanner(modifier, wallpaper) {
                         OtakuGlassSurface(Modifier.align(Alignment.Center).padding(10.dp), shape = CircleShape) {
                             Row(Modifier.padding(horizontal = 24.dp, vertical = if (compact) 12.dp else 22.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -111,7 +114,7 @@ internal fun CustomGlassDialog(
             Surface(Modifier.widthIn(max = if (wide) 860.dp else 520.dp).fillMaxWidth()
                 .heightIn(max = 780.dp).fillMaxHeight(), shape = RoundedCornerShape(28.dp)) {
                 Column(Modifier.padding(horizontal = 20.dp)) {
-                    Text("自定义液态玻璃", Modifier.padding(vertical = if (compact) 6.dp else 14.dp),
+                    Text("自定义 · $target", Modifier.padding(vertical = if (compact) 6.dp else 14.dp),
                         style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     if (wide) {
                         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
