@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +31,8 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.mandatorySystemGestures
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -158,7 +163,8 @@ fun OtakuNavigationScaffold(
         itemCount = OtakuTopLevelDestination.values().size
     ),
     applyWindowInsets: Boolean = true,
-    contentWindowInsets: WindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
+    contentWindowInsets: WindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+        .union(WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom)),
     containerColor: Color = MaterialTheme.colorScheme.background,
     navigationContainerColor: Color = MaterialTheme.colorScheme.surface,
     sliderColor: Color = OtakuTheme.primaryForeground,
@@ -171,6 +177,7 @@ fun OtakuNavigationScaffold(
     unselectedContentColor: Color = if (LocalGlassQuality.current == GlassQuality.Off)
         OtakuTheme.primaryForeground else MaterialTheme.colorScheme.onSurfaceVariant,
     topBar: (@Composable () -> Unit)? = null,
+    deferTopInset: Boolean = false,
     content: @Composable BoxScope.(OtakuNavigationScaffoldInfo) -> Unit
 ) {
     require(sliderState.itemCount == OtakuTopLevelDestination.values().size) {
@@ -199,8 +206,14 @@ fun OtakuNavigationScaffold(
 
     // 背景覆盖整个框架区域，实际导航及页面内容位于安全区域内部。
     // 如果调用方已经处理系统 Insets，则不在此处重复添加安全区域边距。
+    // 全屏页面自行在底图之后给正文留出顶部安全区。底部和左右始终在此处避让。
+    val drawBehindStatus = applyWindowInsets && deferTopInset && topBar == null
+    val top = contentWindowInsets.only(WindowInsetsSides.Top)
     val insetsModifier = if (applyWindowInsets) {
-        Modifier.windowInsetsPadding(contentWindowInsets)
+        // 先让出系统栏，再裁剪壁纸、模糊以及转场图层，手势区只保留框架底色。
+        Modifier.windowInsetsPadding(if (drawBehindStatus)
+            contentWindowInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+            else contentWindowInsets).clipToBounds()
     } else {
         Modifier
     }
@@ -225,7 +238,8 @@ fun OtakuNavigationScaffold(
         // 后续进入 RowScope、ColumnScope 或 BoxScope 后，
         // 不再通过隐式接收器访问外层 maxWidth/maxHeight，避免 Compose 布局作用域冲突。
         val availableWidth = maxWidth
-        val availableHeight = maxHeight
+        val availableHeight = if (drawBehindStatus)
+            (maxHeight - top.asPaddingValues().calculateTopPadding()).coerceAtLeast(0.dp) else maxHeight
         val fontScale = density.fontScale
 
         // ====================================================
@@ -311,7 +325,8 @@ fun OtakuNavigationScaffold(
                         OtakuNavigationRail(
                             navigationState = navigationState,
                             onDestinationSelected = onDestinationSelected,
-                            modifier = Modifier.fillMaxHeight(),
+                            modifier = Modifier.fillMaxHeight()
+                                .then(if (drawBehindStatus) Modifier.windowInsetsPadding(top) else Modifier),
                             railConfig = railConfig,
                             visualConfig = visualConfig,
                             physicsConfig = physicsConfig,
@@ -331,7 +346,9 @@ fun OtakuNavigationScaffold(
                     // 使用 weight 占用扣除侧边导航后的剩余可用宽度。
                     // 侧边导航宽度发生变化时，页面会根据新的可用空间重新布局，
                     // 而不需要重新创建页面内容。
-                    Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    // 页面转场和壁纸模糊允许向外绘制，裁切到实际分配的内容区域，保护相邻侧栏。
+                    Column(modifier = Modifier.weight(1f).fillMaxHeight()
+                        .then(if (scaffoldInfo.isRailNavigation) Modifier.clipToBounds() else Modifier)) {
                         // ========================================
                         // 可选顶部工具栏
                         // ========================================

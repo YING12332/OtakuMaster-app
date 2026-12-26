@@ -1,5 +1,7 @@
 package com.example.otakumaster.ui.screens.add
 
+import com.example.otakumaster.ui.glass.*
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -38,9 +40,7 @@ private fun SeriesManageDialog(title: String, tag: String, action: String, enabl
     Dialog(onDismissRequest = { if (!busy) onDismiss() }, properties = DialogProperties(
         usePlatformDefaultWidth = false, dismissOnBackPress = !busy, dismissOnClickOutside = !busy)) {
         NeutralDialogElevation {
-            Surface(Modifier.padding(horizontal = 12.dp).widthIn(max = 340.dp).fillMaxWidth().testTag(tag),
-                shape = OtakuDialogShape, color = palette.container, contentColor = palette.title,
-                tonalElevation = 0.dp, shadowElevation = 6.dp) {
+            FrostedPanel(Modifier.padding(horizontal = 12.dp).widthIn(max = 340.dp).fillMaxWidth().testTag(tag)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
@@ -49,13 +49,8 @@ private fun SeriesManageDialog(title: String, tag: String, action: String, enabl
                     Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp), content = body)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onDismiss, enabled = !busy, modifier = Modifier.weight(1f),
-                            border = BorderStroke(1.dp, palette.border),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.title)) { Text("取消") }
-                        Button(onClick = onConfirm, enabled = enabled && !busy, modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                                contentColor = if (destructive) MaterialTheme.colorScheme.onError else Color.White)) {
+                        GlassAction(onDismiss, Modifier.weight(1f), enabled = !busy, quiet = true) { Text("取消") }
+                        GlassAction(onConfirm, Modifier.weight(1f), enabled = enabled && !busy, destructive = destructive) {
                             Text(if (busy) "处理中…" else action)
                         }
                     }

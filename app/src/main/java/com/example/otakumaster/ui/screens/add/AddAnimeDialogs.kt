@@ -1,5 +1,7 @@
 package com.example.otakumaster.ui.screens.add
 
+import com.example.otakumaster.ui.glass.*
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -42,9 +44,7 @@ internal fun AddFormDialog(
         dismissOnBackPress = !busy, dismissOnClickOutside = !busy)) {
         // OTK-17：中性色卡片，关闭色调高程但保留自然阴影。
         NeutralDialogElevation {
-            Surface(Modifier.size(width, height).testTag(tag), shape = OtakuDialogShape,
-                color = palette.container, contentColor = palette.title,
-                tonalElevation = 0.dp, shadowElevation = 6.dp) {
+            FrostedPanel(Modifier.size(width, height).testTag(tag)) {
                 Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -53,11 +53,8 @@ internal fun AddFormDialog(
                     Column(Modifier.weight(1f).fillMaxWidth(), content = content)
                     extraFooter?.invoke()
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onDismiss, enabled = !busy, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.title),
-                            border = BorderStroke(1.dp, palette.border)) { Text("取消") }
-                        Button(onClick = onConfirm, enabled = confirmEnabled && !busy, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = Color.White)) {
+                        GlassAction(onDismiss, Modifier.weight(1f), enabled = !busy, quiet = true) { Text("取消") }
+                        GlassAction(onConfirm, Modifier.weight(1f), enabled = confirmEnabled && !busy) {
                             Text("确定", fontWeight = FontWeight.Bold)
                         }
                     }
@@ -73,9 +70,9 @@ internal fun AddSelectedTags(tags: List<String>, enabled: Boolean = true, onRemo
     val scheme = MaterialTheme.colorScheme
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         tags.forEach { tag ->
-            InputChip(selected = true, onClick = { onRemove(tag) }, enabled = enabled,
+            InputChip(shape = androidx.compose.foundation.shape.CircleShape, selected = true, onClick = { onRemove(tag) }, enabled = enabled,
                 label = { Text("$tag ×", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                colors = InputChipDefaults.inputChipColors(selectedContainerColor = scheme.primary, selectedLabelColor = scheme.onPrimary))
+                colors = InputChipDefaults.inputChipColors(selectedContainerColor = scheme.primary.copy(alpha = .76f), selectedLabelColor = scheme.onPrimary))
         }
     }
 }

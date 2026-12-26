@@ -47,6 +47,10 @@ enum class GlassLocation(val key: String) {
     Cards("home_cards"),
     AnimeDetail("anime_detail"),
     SeriesDetail("series_detail"),
+    Plan("plan"),
+    Forms("forms"),
+    Filters("filters"),
+    Dialogs("dialogs"),
     Profile("profile")
 }
 

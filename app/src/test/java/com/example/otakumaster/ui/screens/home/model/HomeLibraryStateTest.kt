@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 仅验证状态及保存协议；不声称验证真实滚动容器的恢复行为。 */
-class HomeDualViewStateTest {
+class HomeLibraryStateTest {
     private val scope = object : SaverScope {
         override fun canBeSaved(value: Any): Boolean = true
     }
@@ -22,20 +22,6 @@ class HomeDualViewStateTest {
         assertEquals(AnimeStatusTab.ALL, state.selectedTab)
         assertFalse(state.folded)
         assertEquals("", state.query)
-    }
-
-    @Test fun switchingViewPreservesLibraryConditions() {
-        val library = HomeState(HomeUiState("Fate", AnimeStatusTab.WATCHING, true))
-        library.updateDisplayMode(HomeLibraryDisplayMode.List)
-        val before = library.uiState
-        val selection = HomeViewSelection(HomeView.Library)
-        repeat(20) {
-            selection.select(HomeView.Memories)
-            assertEquals(HomeView.Memories, selection.selectedView)
-            selection.select(HomeView.Library)
-        }
-        assertEquals(HomeView.Library, selection.selectedView)
-        assertEquals(before, library.uiState)
     }
 
     @Test fun displayModeDoesNotChangeFilters() {
@@ -71,16 +57,6 @@ class HomeDualViewStateTest {
     @Test fun unknownSavedModeAndTabFallBack() {
         val restored = requireNotNull(HomeState.Saver.restore(arrayListOf<Any>("Fate", "UNKNOWN", true, "UNKNOWN")))
         assertEquals(HomeUiState("Fate", AnimeStatusTab.ALL, true), restored.uiState)
-    }
-
-    @Test fun viewSaverRoundTrip() {
-        val selection = HomeViewSelection(HomeView.Memories)
-        val restored = requireNotNull(HomeViewSelection.Saver.restore(save(HomeViewSelection.Saver, selection)))
-        assertEquals(HomeView.Memories, restored.selectedView)
-    }
-
-    @Test fun unknownViewFallsBackToLibrary() {
-        assertEquals(HomeView.Library, HomeViewSelection.Saver.restore("UNKNOWN")?.selectedView)
     }
 
     @Test fun libraryQueryRetainsOriginalWhitespace() {

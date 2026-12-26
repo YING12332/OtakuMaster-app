@@ -1,5 +1,7 @@
 package com.example.otakumaster.ui.screens.add
 
+import com.example.otakumaster.ui.glass.*
+
 import android.annotation.SuppressLint
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -52,7 +54,6 @@ import com.example.otakumaster.OtakuMasterApp
 import com.example.otakumaster.data.repository.AddAnimeRepository
 import com.example.otakumaster.data.repository.AnimeTagRepository
 import com.example.otakumaster.ui.theme.OtakuNeutralAlertDialog
-import com.example.otakumaster.ui.theme.otakuDialogPalette
 import com.example.otakumaster.ui.components.cover.OtakuAnimeCover
 import com.example.otakumaster.ui.components.cover.OtakuCoverFormat
 import com.example.otakumaster.ui.components.cover.OtakuCoverType
@@ -128,7 +129,7 @@ fun AddAnimeScreen(navController: NavHostController) {
     // -----------------------------
     // 2) Scaffold
     // -----------------------------
-    Scaffold(contentWindowInsets = WindowInsets(0), topBar = {
+    Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent, contentWindowInsets = WindowInsets(0), topBar = {
         val compactHeader = LocalConfiguration.current.screenHeightDp < 480 * LocalDensity.current.fontScale
         val headerTouch = Modifier.pointerInput(focus, controller) {
             awaitEachGesture {
@@ -136,18 +137,8 @@ fun AddAnimeScreen(navController: NavHostController) {
                 focus.clearFocus(); controller.commitPreview()
             }
         }
-        val back: @Composable () -> Unit = {
-            IconButton(onClick = { leave() }, enabled = !ui.saving && !ui.saved) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "返回")
-            }
-        }
-        if (compactHeader) {
-            Surface(color = MaterialTheme.colorScheme.surface, modifier = headerTouch.fillMaxWidth()) {
-                Row(Modifier.heightIn(min = 48.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    back(); Text("添加番剧", style = MaterialTheme.typography.titleLarge)
-                }
-            }
-        } else TopAppBar(title = { Text("添加番剧") }, navigationIcon = back, modifier = headerTouch, windowInsets = WindowInsets(0))
+        GlassPageBar("添加番剧", { leave() }, enabled = !ui.saving && !ui.saved, modifier = headerTouch,
+            compact = compactHeader)
     }) { innerPadding ->
         AddAnimeForm(ui, modifier = Modifier.padding(innerPadding),
             update = controller::update, onTitle = controller::setTitle,
@@ -184,9 +175,8 @@ fun AddAnimeScreen(navController: NavHostController) {
     }
     if (discard) OtakuNeutralAlertDialog(onDismissRequest = { discard = false }, title = { Text("放弃本次添加？") },
         text = { Text("当前填写的内容尚未保存。") },
-        confirmButton = { TextButton(onClick = { discard = false; navController.popBackStack() }) { Text("放弃") } },
-        dismissButton = { TextButton(onClick = { discard = false },
-            colors = ButtonDefaults.textButtonColors(contentColor = otakuDialogPalette().title)) { Text("继续编辑") } })
+        confirmButton = { GlassAction(destructive = true, onClick = { discard = false; navController.popBackStack() }) { Text("放弃") } },
+        dismissButton = { GlassAction(quiet = true, onClick = { discard = false }) { Text("继续编辑") } })
 }
 
 /** 正式表单与测试使用同一内容组件。双列与单列共用数据、焦点和滚动容器。
@@ -230,7 +220,7 @@ internal fun AddAnimeForm(
         val horizontal = if (wide) 20.dp else 16.dp
         val basic: @Composable () -> Unit = {
             // ===== 卡片 1：基本信息（标题 + 标签 + 简介）===== 历史分区；OTK-15 标签/简介移至详情。
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.softPanel().padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.Top) {
                     val coverWidth = (availableWidth * (if (wide) .12f else .26f)).coerceIn(72.dp, 112.dp)
@@ -246,7 +236,7 @@ internal fun AddAnimeForm(
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("番剧名称 *", style = MaterialTheme.typography.titleSmall)
                         // 用户一改标题，就先清掉错误提示（体验更像主流 App）；过期检查由控制器丢弃。
-                        OutlinedTextField(value = draft.title, onValueChange = onTitle,
+                        OutlinedTextField(shape = RoundedCornerShape(18.dp), colors = glassFieldColors(), value = draft.title, onValueChange = onTitle,
                             enabled = enabled, singleLine = false, minLines = 1, maxLines = 6,
                             placeholder = { Text("请输入番剧名称") },
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -282,7 +272,7 @@ internal fun AddAnimeForm(
         val descriptionField: @Composable () -> Unit = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("番剧简介", style = MaterialTheme.typography.titleSmall)
-                OutlinedTextField(value = draft.description, onValueChange = { v -> update { it.copy(description = v) } },
+                OutlinedTextField(shape = RoundedCornerShape(18.dp), colors = glassFieldColors(), value = draft.description, onValueChange = { v -> update { it.copy(description = v) } },
                     placeholder = { Text("请输入番剧简介（选填）") }, minLines = 3, maxLines = 8, enabled = enabled,
                     modifier = Modifier.fillMaxWidth().testTag("add_anime_description"))
             }
@@ -306,16 +296,19 @@ internal fun AddAnimeForm(
         val details: @Composable () -> Unit = {
             // ===== 卡片 2：高级选项 ===== 改为可展开详细信息。
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val angle by animateFloatAsState(if (draft.expanded) 180f else 0f, tween(180), label = "add_details_arrow")
-                OutlinedButton(onClick = { clearTitleFocus(); update { it.copy(expanded = !it.expanded) } }, enabled = enabled,
-                    modifier = Modifier.fillMaxWidth().testTag("add_anime_expand"), shape = RoundedCornerShape(16.dp)) {
+                val animate = LocalAnimations.current
+                val angle by animateFloatAsState(if (draft.expanded) 180f else 0f,
+                    tween(if (animate) 180 else 0), label = "add_details_arrow")
+                GlassAction(quiet = true, onClick = { clearTitleFocus(); update { it.copy(expanded = !it.expanded) } }, enabled = enabled,
+                    modifier = Modifier.fillMaxWidth().testTag("add_anime_expand")) {
                     Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
                         Text("详细信息", style = MaterialTheme.typography.titleSmall)
                         if (!draft.expanded) Text(draft.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Icon(Icons.Default.KeyboardArrowDown, contentDescription = if (draft.expanded) "收起" else "展开", modifier = Modifier.rotate(angle))
                 }
-                AnimatedVisibility(draft.expanded, enter = expandVertically(tween(240)), exit = shrinkVertically(tween(240))) {
+                AnimatedVisibility(draft.expanded, enter = expandVertically(tween(if (animate) 240 else 0)),
+                    exit = shrinkVertically(tween(if (animate) 240 else 0))) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         descriptionField()
                         metadataFields()
@@ -340,13 +333,11 @@ internal fun AddAnimeForm(
                     if (editMode) { descriptionField(); metadataFields() } else details()
                 }
             }
-            Divider()
             Column(Modifier.widthIn(max = 1120.dp).fillMaxWidth().padding(horizontal = horizontal, vertical = if (compact) 4.dp else 10.dp),
                 horizontalAlignment = if (wide) Alignment.End else Alignment.CenterHorizontally) {
                 ui.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                Button(onClick = { focus.clearFocus(); onPreview(); onSave() }, enabled = ui.canSave && hasChanges,
-                    modifier = (if (wide) Modifier.widthIn(max = 320.dp).fillMaxWidth() else Modifier.fillMaxWidth()).heightIn(min = 48.dp).testTag("add_anime_save"),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = Color.White)) {
+                GlassAction(onClick = { focus.clearFocus(); onPreview(); onSave() }, enabled = ui.canSave && hasChanges,
+                    modifier = (if (wide) Modifier.widthIn(max = 320.dp).fillMaxWidth() else Modifier.fillMaxWidth()).heightIn(min = 48.dp).testTag("add_anime_save")) {
                     Text(if (ui.saving) "保存中…" else if (editMode) "保存修改" else "保存番剧", fontWeight = FontWeight.Bold)
                 }
             }
@@ -356,7 +347,7 @@ internal fun AddAnimeForm(
 
 @Composable
 internal fun AddSelectionButton(label: String, onClick: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier.fillMaxWidth()) {
-    OutlinedButton(onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp)) {
+    GlassAction(onClick, modifier, enabled, quiet = true) {
         Text(label, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text("›")
     }

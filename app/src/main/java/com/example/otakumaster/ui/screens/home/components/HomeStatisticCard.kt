@@ -48,7 +48,8 @@ fun HomeStatisticCard(
             // 极窄或超大数字时不使用公共数字组件的单行省略策略。
             Text(value.toString(), style = style, color = accent, textAlign = TextAlign.Center)
         } else {
-            OtakuAnimatedNumber(value = value, style = style, color = accent, animationEnabled = animateNumbers)
+            OtakuAnimatedNumber(value = value, style = style, color = accent,
+                animationEnabled = animateNumbers && com.example.otakumaster.ui.glass.LocalAnimations.current)
         }
     }
     if (horizontalContent) {

@@ -29,7 +29,7 @@ internal fun AppearanceBanner(
         modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)),
         background = {
             if (wallpaper != null) {
-                HomeWallpaperLayer(wallpaper, MaterialTheme.colorScheme.background, null, Modifier.fillMaxSize())
+                HomeWallpaperLayer(wallpaper, MaterialTheme.colorScheme.background, Modifier.fillMaxSize())
             } else Canvas(Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height

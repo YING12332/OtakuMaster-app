@@ -15,3 +15,12 @@ data class VersionCheckResponse(
     val checksumSha256: String?,
     val apkSizeBytes: Long
 )
+
+internal enum class UpdatePrompt { None, Optional, Required }
+
+internal fun VersionCheckResponse.promptFor(current: Int, manual: Boolean): UpdatePrompt = when {
+    latestVersionCode <= current -> UpdatePrompt.None
+    forceUpdate || current < minSupportedVersionCode -> UpdatePrompt.Required
+    manual -> UpdatePrompt.Optional
+    else -> UpdatePrompt.None
+}

@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.testTag
@@ -48,15 +49,16 @@ internal fun HomeCardMetadata(sub: String, isSeries: Boolean, listMode: Boolean,
             HomeCardStatusCapsule(sub)
         }
     } else {
-        SubcomposeLayout(Modifier.fillMaxWidth().testTag("home_card_metadata")) { constraints ->
+        Layout(content = {
+            HomeCardStatusCapsule(sub)
+            HomeCardExtraRow(details.episodeText, details.inlineTags, maxTags = 2, separator = !trailing)
+        }, modifier = Modifier.fillMaxWidth().testTag("home_card_metadata")) { children, constraints ->
             val loose = constraints.copy(minWidth = 0, minHeight = 0)
-            val status = subcompose("status") { HomeCardStatusCapsule(sub) }.single().measure(loose)
+            val status = children[0].measure(loose)
             val gap = if (trailing) 6.dp.roundToPx() else 0
             val remaining = (constraints.maxWidth - status.width - gap).coerceAtLeast(0)
-            val extra = if (remaining > 0 && (details.episodeText != null || details.inlineTags.isNotEmpty())) {
-                subcompose("extra") {
-                    HomeCardExtraRow(details.episodeText, details.inlineTags, maxTags = 2, separator = !trailing)
-                }.single().measure(loose.copy(maxWidth = remaining, maxHeight = status.height))
+            val extra = if (remaining > 0) {
+                children[1].measure(loose.copy(maxWidth = remaining, maxHeight = status.height))
             } else null
             val width = if (constraints.hasBoundedWidth) constraints.maxWidth else status.width + (extra?.width ?: 0)
             val height = status.height.coerceIn(constraints.minHeight, constraints.maxHeight)

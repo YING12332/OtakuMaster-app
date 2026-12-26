@@ -1,5 +1,9 @@
 package com.example.otakumaster.ui.screens.detail
 
+import com.example.otakumaster.ui.glass.*
+
+import com.example.otakumaster.ui.glass.*
+
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -30,8 +34,6 @@ import com.example.otakumaster.OtakuMasterApp
 import com.example.otakumaster.data.repository.AddAnimeRepository
 import com.example.otakumaster.data.repository.AnimeTagRepository
 import com.example.otakumaster.ui.theme.OtakuNeutralAlertDialog
-import com.example.otakumaster.ui.theme.otakuDialogPalette
-import androidx.compose.foundation.BorderStroke
 import com.example.otakumaster.ui.navigation.AppRoute
 import com.example.otakumaster.ui.screens.add.AddAnimeForm
 import com.example.otakumaster.ui.screens.add.AddAnimeSeriesDialog
@@ -74,7 +76,7 @@ fun EditAnimeScreen(navController: NavHostController, animeId: String) {
         if (ui.dirty) discard = true else pop()
     }
     BackHandler { leave() }
-    Scaffold(contentWindowInsets = WindowInsets(0), topBar = {
+    Scaffold(containerColor = androidx.compose.ui.graphics.Color.Transparent, contentWindowInsets = WindowInsets(0), topBar = {
         val compact = LocalConfiguration.current.screenHeightDp < 480 * LocalDensity.current.fontScale
         val headerTouch = Modifier.pointerInput(focus, controller) {
             awaitEachGesture {
@@ -82,16 +84,8 @@ fun EditAnimeScreen(navController: NavHostController, animeId: String) {
                 focus.clearFocus(); controller.commitPreview()
             }
         }
-        val back: @Composable () -> Unit = {
-            IconButton(onClick = { leave() }, enabled = !ui.form.saving && !ui.form.saved) {
-                Icon(Icons.Default.ArrowBack, contentDescription = "返回")
-            }
-        }
-        if (compact) Surface(modifier = headerTouch.fillMaxWidth(), color = MaterialTheme.colorScheme.surface) {
-            Row(Modifier.heightIn(min = 48.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                back(); Text("编辑番剧", style = MaterialTheme.typography.titleLarge)
-            }
-        } else TopAppBar(title = { Text("编辑番剧") }, navigationIcon = back, modifier = headerTouch, windowInsets = WindowInsets(0))
+        GlassPageBar("编辑番剧", { leave() }, enabled = !ui.form.saving && !ui.form.saved, modifier = headerTouch,
+            compact = compact)
     }) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
             when {
@@ -133,9 +127,8 @@ fun EditAnimeScreen(navController: NavHostController, animeId: String) {
     if (discard) EditDiscardDialog(onContinue = { discard = false }, onDiscard = { discard = false; pop() })
     if (confirmReload) OtakuNeutralAlertDialog(onDismissRequest = { confirmReload = false },
         title = { Text("重新加载资料？") }, text = { Text("当前未保存的修改将被放弃，并读取数据库中的最新资料。") },
-        dismissButton = { TextButton(onClick = { confirmReload = false },
-            colors = ButtonDefaults.textButtonColors(contentColor = otakuDialogPalette().title)) { Text("取消") } },
-        confirmButton = { TextButton(onClick = { confirmReload = false; controller.load() }) { Text("重新加载") } })
+        dismissButton = { GlassAction(quiet = true, onClick = { confirmReload = false }) { Text("取消") } },
+        confirmButton = { GlassAction(onClick = { confirmReload = false; controller.load() }) { Text("重新加载") } })
 }
 
 /** 放弃在左，继续编辑在右；返回键和点击遮罩等同继续编辑。 */
@@ -146,13 +139,9 @@ internal fun EditDiscardDialog(onContinue: () -> Unit, onDiscard: () -> Unit) {
         // 明确使用一行两个等宽操作，不依赖 AlertDialog 默认按钮的排列或换行规则。
         confirmButton = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = onDiscard, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("edit_discard"),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = otakuDialogPalette().title),
-                    border = BorderStroke(1.dp, otakuDialogPalette().border)) { Text("放弃") }
-                Button(onClick = onContinue, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("edit_continue"),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = androidx.compose.ui.graphics.Color.White)) {
+                GlassAction(onClick = onDiscard, destructive = true,
+                    modifier = Modifier.weight(1f).testTag("edit_discard")) { Text("放弃") }
+                GlassAction(onClick = onContinue, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("edit_continue")) {
                     Text("继续编辑", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 }
             }

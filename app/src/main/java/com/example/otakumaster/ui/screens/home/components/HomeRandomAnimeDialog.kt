@@ -1,5 +1,7 @@
 package com.example.otakumaster.ui.screens.home.components
 
+import com.example.otakumaster.ui.glass.*
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
@@ -42,9 +44,16 @@ internal fun HomeRandomAnimeDialog(
     val cardHeight = 140.dp * scale
     val padding = if (width < 300.dp) 14.dp else 20.dp
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(modifier = Modifier.size(width, height).testTag("home_random_dialog"),
-            shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface,
-            shadowElevation = 3.dp) {
+        val id = state.current?.id.orEmpty()
+        val dark = com.example.otakumaster.ui.theme.isOtakuInDarkTheme()
+        val cover = remember(id, dark) {
+            com.example.otakumaster.ui.components.cover.resolveOtakuCoverColors(
+                com.example.otakumaster.ui.components.cover.resolveOtakuCoverPalette("", id), dark)
+        }
+        val motion = LocalAnimations.current
+        val glow by androidx.compose.animation.animateColorAsState(cover.start, tween(if (motion) 240 else 0), label = "drawGlow")
+        FrostedPanel(modifier = Modifier.size(width, height).testTag("home_random_dialog"),
+            accent = glow, secondary = cover.end) {
             Column(Modifier.fillMaxSize().padding(horizontal = padding, vertical = 12.dp)) {
                 Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("随机番剧", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
@@ -65,8 +74,8 @@ internal fun HomeRandomAnimeDialog(
                             propagateMinConstraints = true) {
                             val item = state.current
                             if (item != null && state.failed == null) {
-                                val fade = remember(item.id) { Animatable(.4f) }
-                                LaunchedEffect(item.id) { fade.animateTo(1f, tween(160)) }
+                                val fade = remember(item.id, motion) { Animatable(if (motion) .4f else 1f) }
+                                LaunchedEffect(item.id, motion) { if (motion) fade.animateTo(1f, tween(160)) }
                                 Box(Modifier.fillMaxSize().alpha(fade.value), propagateMinConstraints = true) {
                                     HomeTextCard(title = item.title, stableKey = item.id,
                                         sub = when (item.status) {
@@ -94,10 +103,8 @@ internal fun HomeRandomAnimeDialog(
                         }
                     }
                 }
-                Button(onClick = onNext, enabled = state.canNext,
-                    modifier = Modifier.fillMaxWidth().height(48.dp * scale).testTag("home_random_next"),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = Color.White)) {
+                GlassAction(onClick = onNext, enabled = state.canNext,
+                    modifier = Modifier.fillMaxWidth().height(48.dp * scale).testTag("home_random_next")) {
                     Text(when {
                         state.busy -> "正在读取…"
                         state.failed != null -> "重试"

@@ -31,7 +31,17 @@ internal fun buildHomeSeriesRows(
     keys: List<String>, columns: Int, expandedKey: String?, panelRows: List<String>
 ): List<List<String>> {
     val width = columns.coerceAtLeast(1)
-    if (expandedKey == null || panelRows.isEmpty()) return keys.chunked(width)
+    if (expandedKey == null || panelRows.isEmpty()) {
+        // 常规浏览仅为访问到的行创建视图，不在首帧复制整库的行列表。
+        return object : AbstractList<List<String>>() {
+            override val size = if (keys.isEmpty()) 0 else (keys.size - 1) / width + 1
+            override fun get(index: Int): List<String> {
+                if (index !in indices) throw IndexOutOfBoundsException(index.toString())
+                val start = index * width
+                return keys.subList(start, minOf(start + width, keys.size))
+            }
+        }
+    }
     val index = keys.indexOf(expandedKey)
     if (index < 0) return keys.chunked(width)
     return buildList {

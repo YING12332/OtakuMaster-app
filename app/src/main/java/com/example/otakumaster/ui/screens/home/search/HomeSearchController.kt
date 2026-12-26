@@ -32,13 +32,14 @@ class HomeSearchController(
     private val prepare: suspend (List<HomeSearchRecord>, HomeSearchSnapshot?) -> HomeSearchSnapshot,
     initialRequest: HomeSearchRequest = HomeSearchRequest.fromRaw(),
     private val progressDelayMillis: Long = 200L,
+    initialPreview: HomeSearchResult? = null,
     private val search: suspend (HomeSearchSnapshot, HomeSearchRequest) -> HomeSearchResult = HomeSearchEngine::search
 ) : AutoCloseable {
     private val owner = SupervisorJob(parentScope.coroutineContext[Job])
     private val scope = CoroutineScope(parentScope.coroutineContext + owner)
     private var request = initialRequest
     private var snapshot: HomeSearchSnapshot? = null
-    private var previous: HomeSearchResult? = null
+    private var previous = initialPreview?.takeIf { it.request == initialRequest }
     private var sourceFailure: Throwable? = null
     private var dataPending = true
     private var sourceGeneration = 0L
@@ -49,7 +50,7 @@ class HomeSearchController(
     private var matchJob: Job? = null
     private var progressJob: Job? = null
     private val mutableState = MutableStateFlow<HomeSearchUiState>(
-        HomeSearchUiState.Pending(request, null, HomeSearchStage.Data, true))
+        HomeSearchUiState.Pending(request, previous, HomeSearchStage.Data, previous == null))
     val state: StateFlow<HomeSearchUiState> = mutableState.asStateFlow()
 
     init {
@@ -100,7 +101,8 @@ class HomeSearchController(
     private fun pending(stage: HomeSearchStage) {
         val old = state.value as? HomeSearchUiState.Pending
         // 同一请求从数据准备进入匹配时保留计时，不把两段各 150ms 当成两次快速操作。
-        if (old != null && old.request == request && old.previous === previous) {
+        if (old != null && old.request == request && old.previous === previous &&
+            (old.showProgress || progressJob != null)) {
             mutableState.value = old.copy(stage = stage)
             return
         }

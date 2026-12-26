@@ -58,7 +58,7 @@ fun HomeStatusCapsule(
     selectedTab: AnimeStatusTab,
     onTabChange: (AnimeStatusTab) -> Unit,
     modifier: Modifier = Modifier,
-    animationEnabled: Boolean = true,
+    animationEnabled: Boolean = LocalAnimations.current,
     includeAll: Boolean = true,
     enabled: Boolean = true
 ) {

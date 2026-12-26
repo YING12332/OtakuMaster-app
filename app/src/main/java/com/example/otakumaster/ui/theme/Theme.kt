@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -182,6 +183,7 @@ fun OtakuMasterTheme(
 
     CompositionLocalProvider(
         LocalOtakuDarkTheme provides darkTheme,
+        LocalContentColor provides colorScheme.onBackground,
         LocalGlassQuality provides if (glassQuality == GlassQuality.Custom) glassTuning.quality else glassQuality,
         LocalGlassTuning provides glassTuning
     ) {

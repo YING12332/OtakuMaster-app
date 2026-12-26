@@ -33,17 +33,15 @@ import com.example.otakumaster.ui.screens.home.components.HomeLibraryControls
 import com.example.otakumaster.ui.screens.home.components.HomeRandomAnimeAction
 import com.example.otakumaster.ui.screens.home.components.HomeRandomAnimeDialog
 import com.example.otakumaster.ui.screens.home.model.HomeRandomSession
-import com.example.otakumaster.ui.screens.home.layout.HomeDualViewLayout
-import com.example.otakumaster.ui.screens.home.layout.HomeWallpaper
+import com.example.otakumaster.ui.screens.home.layout.HomeLibraryLayout
 import com.example.otakumaster.ui.screens.home.model.HomeLibraryDisplayMode
-import com.example.otakumaster.ui.screens.home.model.rememberHomeDualViewState
+import com.example.otakumaster.ui.screens.home.model.rememberHomeLibraryState
 import com.example.otakumaster.ui.screens.home.model.rememberHomeStatisticsState
 
 @Composable
 fun HomeScreen(
     navController: NavHostController,
-    homeEntry: NavBackStackEntry,
-    wallpaper: HomeWallpaper? = null
+    homeEntry: NavBackStackEntry
 ) {
     val app = LocalContext.current.applicationContext as OtakuMasterApp
     // 保持 Repository 实例稳定，避免 Compose 重组时
@@ -62,7 +60,7 @@ fun HomeScreen(
         HomeUiState(displayMode = preferences.readDisplayMode(), folded = preferences.readFolded(),
             sortMode = settings.sort, tagFilter = settings.filter)
     }
-    val homeState = rememberHomeDualViewState(initialLibraryState = initialLibrary, memoriesAvailable = false)
+    val homeState = rememberHomeLibraryState(initialLibraryState = initialLibrary)
     val library = homeState.library
     val applied by homeEntry.savedStateHandle.getStateFlow(HOME_SORT_FILTER_APPLIED, false).collectAsState()
     val appliedSettings = if (applied) preferences.readSortFilter() else HomeSortFilterSettings(library.sortMode, library.tagFilter)
@@ -88,8 +86,10 @@ fun HomeScreen(
     val request = remember(library.query, library.selectedTab, library.folded, appliedSettings) {
         HomeSearchRequest.fromRaw(library.query, library.selectedTab, library.folded, appliedSettings.sort, appliedSettings.filter)
     }
-    val searchController = rememberHomeSearchController(observe, searchSession.index, request, prepareRecords)
-    val presentation = homeSearchPresentation(searchController, request)
+    val preview = searchSession.preview(request)
+    val searchController = rememberHomeSearchController(observe, searchSession.index, request,
+        prepareRecords, preview, searchSession::search)
+    val presentation = homeSearchPresentation(searchController, request, preview)
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, searchController) {
         // 组合首次进入本身会查询；只有后续 resume 才额外刷新（详情返回、前后台切换）。
@@ -123,11 +123,8 @@ fun HomeScreen(
         onDispose { homeEntry.lifecycle.removeObserver(observer) }
     }
 
-    HomeDualViewLayout(
-        wallpaper = wallpaper,
-        selectedView = homeState.selectedView,
+    HomeLibraryLayout(
         statistics = statistics,
-        onViewChange = homeState::selectView,
         modifier = Modifier.fillMaxSize(),
         onRetryStatistics = { statisticsRetry++ },
         libraryControls = { _ ->
@@ -166,7 +163,6 @@ fun HomeScreen(
                 onClearTags = { applyTags(HomeTagFilter.of(mode = library.tagFilter.mode)) }
             )
         }
-        // OTK-37 完成真实回忆内容后再传入 memoriesContent 并启用 memoriesAvailable。
     )
     // 弹窗在头部和列表之外；只有首页 RESUMED 且会话未暂时隐藏时才显示。
     randomState?.takeIf { homeResumed && !it.hidden }?.let { state ->

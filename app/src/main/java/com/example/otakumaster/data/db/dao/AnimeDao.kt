@@ -12,6 +12,8 @@ import com.example.otakumaster.data.query.LibraryStatistics
 import com.example.otakumaster.data.query.HomeSearchRecord
 import kotlinx.coroutines.flow.Flow
 
+data class ProfileCounts(val planned: Long, val watching: Long, val completed: Long)
+
 // G-R1：同一份只读 SQL 同时供首次快照和持续观察使用。
 // COUNT(CASE...) 在空表也返回 0；计划与在看互斥，保留全库总数供其他业务使用。
 private const val HOME_LIBRARY_STATISTICS_SQL = """
@@ -126,6 +128,12 @@ interface AnimeDao {
     // 观察数据库中的实际进度；无需每次点击后再开启一个可能乱序返回的查询。
     @Query("SELECT * FROM anime WHERE currentStatus='watching' AND isDeleted=0 ")
     fun observeWatchingAnime(): Flow<List<AnimeEntity>>
+
+    @Query("""SELECT COUNT(CASE WHEN currentStatus='plan' THEN 1 END) AS planned,
+        COUNT(CASE WHEN currentStatus='watching' THEN 1 END) AS watching,
+        COUNT(CASE WHEN currentStatus='completed' THEN 1 END) AS completed
+        FROM anime WHERE isDeleted=0""")
+    fun observeProfileCounts(): Flow<ProfileCounts>
 
     @Query("SELECT COUNT(*) FROM anime WHERE isDeleted=0")
     suspend fun getAnimeCount(): Long

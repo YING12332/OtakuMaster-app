@@ -21,7 +21,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -38,14 +37,10 @@ import com.example.otakumaster.ui.screens.home.components.HomeSpaceHeader
 import com.example.otakumaster.ui.screens.home.model.HomeLibraryDisplayMode
 import com.example.otakumaster.ui.screens.home.model.AnimeStatusTab
 import com.example.otakumaster.ui.screens.home.model.rememberHomeState
-import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import com.example.otakumaster.ui.screens.home.components.HomeStatisticsRow
-import com.example.otakumaster.ui.screens.home.components.HomeViewSwitcher
-import com.example.otakumaster.ui.screens.home.layout.HomeDualViewLayout
-import com.example.otakumaster.ui.screens.home.model.HomeView
+import com.example.otakumaster.ui.screens.home.layout.HomeLibraryLayout
 import com.example.otakumaster.ui.screens.home.model.HomeStatisticsState
-import com.example.otakumaster.ui.screens.home.model.rememberHomeDualViewState
 import com.example.otakumaster.ui.theme.OtakuMasterTheme
 import org.junit.Rule
 import org.junit.Test
@@ -55,29 +50,6 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class HomeIntegratedUiTest {
     @get:Rule val compose = createComposeRule()
-
-    @Test fun selectingViewsRetainsLibraryQuery() {
-        compose.setContent {
-            OtakuMasterTheme {
-                val state = rememberHomeDualViewState(memoriesAvailable = true)
-                Column(Modifier.fillMaxWidth()) {
-                    HomeViewSwitcher(state.selectedView, onViewChange = state::selectView)
-                    androidx.compose.material3.Text(state.library.query.ifEmpty { "查询为空" })
-                    androidx.compose.material3.TextButton(onClick = { state.library.updateQuery("Fate") }) {
-                        androidx.compose.material3.Text("设置搜索")
-                    }
-                }
-            }
-        }
-        compose.onNodeWithText("番剧库").assertIsSelected()
-        compose.onNodeWithText("设置搜索").performClick()
-        compose.onNodeWithText("我的回忆").performClick()
-        compose.onNodeWithText("我的回忆").assertIsSelected()
-        compose.onNodeWithText("Fate").assertExists()
-        compose.onNodeWithText("番剧库").performClick()
-        compose.onNodeWithText("番剧库").assertIsSelected()
-        compose.onNodeWithText("Fate").assertExists()
-    }
 
     @Test fun loadingAndRealZeroHaveDifferentSemantics() {
         compose.setContent {
@@ -98,13 +70,11 @@ class HomeIntegratedUiTest {
         compose.onNodeWithContentDescription("系列：0").assertExists()
     }
 
-    @Test fun unavailableMemoriesFallsBackToLibraryWithoutAnEntry() {
+    @Test fun libraryIsTheOnlyHomeContent() {
         compose.setContent {
             OtakuMasterTheme {
-                HomeDualViewLayout(
-                    selectedView = HomeView.Memories,
+                HomeLibraryLayout(
                     statistics = HomeStatisticsState.Ready(LibraryStatistics(0, 0, 0)),
-                    onViewChange = {},
                     libraryControls = {},
                     libraryContent = { _, header, controls ->
                         Column {
@@ -118,30 +88,6 @@ class HomeIntegratedUiTest {
         }
         compose.onNodeWithText("正式番剧库").assertExists()
         compose.onNodeWithText("我的回忆").assertDoesNotExist()
-    }
-
-    @Test fun enablingSwitcherKeepsSearchAnchorAndCompressesCard() {
-        compose.setContent {
-            OtakuMasterTheme {
-                var show by remember { mutableStateOf(false) }
-                Column(Modifier.width(358.dp)) {
-                    HomeTopRegion(HomeStatisticsState.Ready(LibraryStatistics(16, 3, 4, 12)),
-                        HomeView.Library, {}, show)
-                    androidx.compose.material3.Text("搜索栏位置", Modifier.testTag("test_search_anchor"))
-                    androidx.compose.material3.TextButton(onClick = { show = !show }) { androidx.compose.material3.Text("开放双视图") }
-                }
-            }
-        }
-        val before = compose.onNodeWithTag("test_search_anchor").fetchSemanticsNode().boundsInRoot.top
-        val cardBefore = compose.onNodeWithTag("home_space_card").fetchSemanticsNode().boundsInRoot.height
-        compose.onNodeWithText("我的回忆").assertDoesNotExist()
-        compose.onNodeWithText("开放双视图").performClick()
-        compose.waitForIdle()
-        val after = compose.onNodeWithTag("test_search_anchor").fetchSemanticsNode().boundsInRoot.top
-        val cardAfter = compose.onNodeWithTag("home_space_card").fetchSemanticsNode().boundsInRoot.height
-        assertEquals(before, after, 1f)
-        assertTrue(cardAfter < cardBefore)
-        compose.onNodeWithText("我的回忆").assertIsDisplayed()
     }
 
     @Test fun headerScrollsOutAndControlsStayPinnedForBothModes() {
@@ -226,7 +172,7 @@ class HomeIntegratedUiTest {
         android.util.Log.d("OtakuUiTest", "09 全部测试断言通过")
     }
 
-    @Test fun normalFontSwitcherMatchesLegacyHeaderAnchor() {
+    @Test fun normalFontMatchesLegacyHeaderAnchor() {
         compose.setContent {
             OtakuMasterTheme {
                 val density = LocalDensity.current.density
@@ -235,7 +181,7 @@ class HomeIntegratedUiTest {
                     val stats = HomeStatisticsState.Ready(LibraryStatistics(150, 12, 86, 128))
                     Column(Modifier.requiredWidth(358.dp)) {
                         if (legacy) HomeSpaceHeader(stats, animateNumbers = false)
-                        else HomeTopRegion(stats, HomeView.Library, {}, true,
+                        else HomeTopRegion(stats,
                             headerAction = { androidx.compose.material3.IconButton(onClick = {}) {} })
                         androidx.compose.material3.Text("搜索位置", Modifier.testTag("legacy_search_anchor"))
                         androidx.compose.material3.TextButton(onClick = { legacy = false }) { androidx.compose.material3.Text("切换新版头部") }

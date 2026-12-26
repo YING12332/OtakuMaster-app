@@ -1,5 +1,7 @@
 package com.example.otakumaster.ui.screens.settings
 
+import com.example.otakumaster.ui.glass.*
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.window.Dialog
@@ -13,7 +15,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.foundation.selection.toggleable
+import com.example.otakumaster.core.AppInfo
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -33,13 +37,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.otakumaster.core.GlassQuality
 import com.example.otakumaster.core.ThemeMode
 
-private val ThemeMode.label get() = when (this) {
+internal val ThemeMode.label get() = when (this) {
     ThemeMode.System -> "跟随系统"
     ThemeMode.Light -> "浅色"
     ThemeMode.Dark -> "深色"
 }
 
-private val GlassQuality.label get() = when (this) {
+internal val GlassQuality.label get() = when (this) {
     GlassQuality.Off -> "关闭"
     GlassQuality.Standard -> "标准"
     GlassQuality.Full -> "完整"
@@ -47,10 +51,38 @@ private val GlassQuality.label get() = when (this) {
 }
 
 @Composable
-fun SettingsScreen(settings: AppearanceViewModel, onBack: () -> Unit) {
+fun SettingsScreen(settings: AppearanceViewModel, checkingVersion: Boolean,
+    onCheckVersion: () -> Unit, onBack: () -> Unit) {
     val saved by settings.appearance.collectAsStateWithLifecycle()
     val appearance = saved ?: return
     var target by rememberSaveable { mutableStateOf<String?>(null) }
+    var themePicker by rememberSaveable { mutableStateOf(false) }
+    var locationsExpanded by rememberSaveable { mutableStateOf(false) }
+    if (themePicker) {
+        Dialog(onDismissRequest = { themePicker = false }) {
+            FrostedPanel {
+                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) {
+                    Text("主题模式", Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Column(Modifier.selectableGroup()) {
+                        ThemeMode.entries.forEach { mode ->
+                            val icon = when (mode) {
+                                ThemeMode.System -> Icons.Outlined.BrightnessAuto
+                                ThemeMode.Light -> Icons.Outlined.LightMode
+                                ThemeMode.Dark -> Icons.Outlined.DarkMode
+                            }
+                            Choice(icon, mode.label, appearance.mode == mode) {
+                                settings.setMode(mode)
+                                themePicker = false
+                            }
+                        }
+                    }
+                    TextButton(onClick = { themePicker = false }, modifier = Modifier.align(Alignment.End)
+                        .padding(end = 12.dp)) { Text("取消") }
+                }
+            }
+        }
+    }
     var custom by rememberSaveable { mutableStateOf(false) }
     if (target != null) {
         val location = GlassLocation.entries.firstOrNull { it.key == target }
@@ -72,39 +104,53 @@ fun SettingsScreen(settings: AppearanceViewModel, onBack: () -> Unit) {
             }
         }
     }
-    val colors = MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxSize(), color = colors.background) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.widthIn(max = 920.dp).fillMaxWidth().padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回")
-                }
-                Text("设置", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            }
+            GlassPageBar("设置", onBack, modifier = Modifier.widthIn(max = 920.dp),
+                compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480)
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 val wide = maxWidth >= 720.dp
                 Column(Modifier.widthIn(max = if (wide) 920.dp else 560.dp).fillMaxWidth()
                     .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-                    WallpaperSettings(settings, appearance.glass.global.quality.label, wide)
                     FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = if (wide) 2 else 1,
                         horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        SettingsGroup("主题模式", Modifier.weight(1f)) {
-                            ThemeMode.entries.forEach { mode ->
-                                val icon = when (mode) {
-                                    ThemeMode.System -> Icons.Outlined.BrightnessAuto
-                                    ThemeMode.Light -> Icons.Outlined.LightMode
-                                    ThemeMode.Dark -> Icons.Outlined.DarkMode
-                                }
-                                Choice(icon, mode.label, appearance.mode == mode) { settings.setMode(mode) }
+                        SettingsGroup("外观与体验", Modifier.weight(1f)) {
+                            SettingLink(Icons.Outlined.Palette, "主题模式", appearance.mode.label) { themePicker = true }
+                            SettingLink(Icons.Outlined.WaterDrop, "液态玻璃", appearance.glass.global.quality.label) {
+                                target = "global"
                             }
+                            val count = appearance.glass.overrides.size
+                            SettingRow(Icons.Outlined.Tune, "按位置设置", Modifier.clickable(role = Role.Button) {
+                                locationsExpanded = !locationsExpanded
+                            }, if (count == 0) "全部跟随全局" else "${count} 个位置单独配置") {
+                                Icon(if (locationsExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                                    if (locationsExpanded) "收起" else "展开")
+                            }
+                            if (locationsExpanded) {
+                                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                                GlassLocation.entries.forEach { location ->
+                                    val current = appearance.glass.resolve(location).quality.label
+                                    val summary = if (location !in appearance.glass.overrides) "跟随全局 · $current" else current
+                                    LocationRow(location, summary) { target = location.key }
+                                }
+                            }
+                            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+                            PreferenceToggle(Icons.Outlined.Animation, "动画效果", appearance.animations, settings::changeAnimations)
+                            PreferenceToggle(Icons.Outlined.Vibration, "触觉反馈", appearance.haptics, settings::changeHaptics)
                         }
-                        SettingsGroup("液态玻璃 · 按位置设置", Modifier.weight(1f)) {
-                            (listOf(null) + GlassLocation.entries).forEach { location ->
-                                val current = appearance.glass.resolve(location).quality.label
-                                val inherited = location != null && location !in appearance.glass.overrides
-                                val subtitle = if (inherited) "跟随全局 · $current" else current
-                                LocationRow(location, subtitle) { target = location?.key ?: "global" }
+                        Column(Modifier.weight(1f)) {
+                            SettingsGroup("背景主题", Modifier.fillMaxWidth()) {
+                                WallpaperSettings(settings, wide)
+                            }
+                            SettingsGroup("关于软件", Modifier.fillMaxWidth()) {
+                                SettingRow(Icons.Outlined.Info, "OtakuMaster",
+                                    modifier = Modifier.clickable(enabled = !checkingVersion, role = Role.Button,
+                                        onClickLabel = "检查版本", onClick = onCheckVersion),
+                                    subtitle = if (checkingVersion) "正在检查版本…"
+                                        else "当前版本  ${AppInfo.VERSION_NAME} (${AppInfo.VERSION_CODE})") {
+                                    if (checkingVersion) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                    else Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null)
+                                }
                             }
                         }
                     }
@@ -120,7 +166,7 @@ private fun SettingsGroup(title: String, modifier: Modifier, content: @Composabl
     Column(modifier) {
         Text(title, Modifier.padding(start = 6.dp, top = 22.dp, bottom = 10.dp).semantics { heading() },
             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
+        Box(Modifier.fillMaxWidth().softPanel()) {
             Column(content = content)
         }
     }
@@ -161,13 +207,16 @@ private val GlassLocation?.title: String get() = when (this) {
     GlassLocation.Cards -> "番剧与系列卡片"
     GlassLocation.AnimeDetail -> "番剧详情"
     GlassLocation.SeriesDetail -> "系列详情"
-    GlassLocation.Profile -> "我的 · 设置入口"
+    GlassLocation.Profile -> "我的与设置"
+    GlassLocation.Plan -> "观看计划"
+    GlassLocation.Forms -> "添加、编辑与系列管理"
+    GlassLocation.Filters -> "排序与筛选"
+    GlassLocation.Dialogs -> "弹窗与选择器"
 }
 
 @Composable
-private fun LocationRow(location: GlassLocation?, summary: String, onClick: () -> Unit) {
+private fun LocationRow(location: GlassLocation, summary: String, onClick: () -> Unit) {
     val icon = when (location) {
-        null -> Icons.Outlined.WaterDrop
         GlassLocation.Navigation -> Icons.Outlined.Navigation
         GlassLocation.Header -> Icons.Outlined.Landscape
         GlassLocation.Controls -> Icons.Outlined.Search
@@ -175,22 +224,47 @@ private fun LocationRow(location: GlassLocation?, summary: String, onClick: () -
         GlassLocation.AnimeDetail -> Icons.Outlined.Movie
         GlassLocation.SeriesDetail -> Icons.Outlined.CollectionsBookmark
         GlassLocation.Profile -> Icons.Outlined.Person
+        GlassLocation.Plan -> Icons.Outlined.Schedule
+        GlassLocation.Forms -> Icons.Outlined.Edit
+        GlassLocation.Filters -> Icons.Outlined.Tune
+        GlassLocation.Dialogs -> Icons.Outlined.Layers
     }
+    SettingRow(icon, location.title, Modifier.clickable(role = Role.Button, onClick = onClick), summary) {
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null)
+    }
+}
+
+@Composable
+private fun SettingLink(icon: ImageVector, label: String, summary: String, onClick: () -> Unit) {
+    SettingRow(icon, label, Modifier.clickable(role = Role.Button, onClick = onClick)) {
+        Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null)
+    }
+}
+
+@Composable
+private fun PreferenceToggle(icon: ImageVector, label: String, checked: Boolean, change: (Boolean) -> Unit) {
+    val tap = rememberTapFeedback()
+    SettingRow(icon, label, Modifier.toggleable(value = checked, role = Role.Switch,
+        onValueChange = { tap(); change(it) })) { LiquidToggle(checked) }
+}
+
+@Composable
+private fun SettingRow(icon: ImageVector, label: String, modifier: Modifier = Modifier,
+    subtitle: String? = null, trailing: @Composable RowScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
+    Row(Modifier.fillMaxWidth().then(modifier).heightIn(min = 60.dp)
         .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(36.dp).background(if (location == null) colors.primaryContainer
-            else colors.surfaceVariant, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(21.dp), tint = if (location == null) colors.onPrimaryContainer
-                else colors.onSurfaceVariant)
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(34.dp).background(colors.primaryContainer, CircleShape),
+            contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(20.dp), tint = colors.onPrimaryContainer)
         }
         Column(Modifier.weight(1f)) {
-            Text(location.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            Text(summary, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
-        Icon(Icons.Outlined.Tune, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+        trailing()
     }
 }
 
@@ -201,7 +275,7 @@ private fun QualityDialog(
 ) {
     val selected = if (location == null) glass.global.quality else glass.overrides[location]
     Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(26.dp)) {
+        FrostedPanel {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 10.dp)) {
                 Text(location.title, Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
                     style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)

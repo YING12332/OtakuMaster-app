@@ -1,51 +1,34 @@
 package com.example.otakumaster.ui.screens.middle.components
 
-import android.annotation.SuppressLint
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
-import com.example.otakumaster.ui.navigation.components.LocalBottomNavigationInset
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.example.otakumaster.ui.components.cover.*
+import com.example.otakumaster.ui.components.animation.OtakuAnimatedNumber
+import com.example.otakumaster.ui.glass.*
+import com.example.otakumaster.ui.navigation.components.LocalBottomNavigationInset
 import com.example.otakumaster.OtakuMasterApp
 import com.example.otakumaster.data.db.entities.AnimeEntity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
 
 @Composable
-fun EpisodeList() {
+fun EpisodeList(onAnimeClick: (String) -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as OtakuMasterApp
     val animeRepo = remember(app) { app.animeRepository }
@@ -64,104 +47,80 @@ fun EpisodeList() {
         }
     }
 
-    EpisodeListContent(animeWatchingList, actions::adjust, actions::complete)
+    EpisodeListContent(animeWatchingList, actions::adjust, onAnimeClick)
 }
 
-/** 保留原有布局，业务事件由调用方统一处理；可独立验证按钮不会依赖旧集数。 */
-@SuppressLint("UnusedBoxWithConstraintsScope")
 @Composable
 internal fun EpisodeListContent(
     animeWatchingList: List<AnimeEntity>,
     onAdjust: (String, Int) -> Unit,
-    onComplete: (String) -> Unit
+    onAnimeClick: (String) -> Unit
 ) {
-    LazyColumn(
-        contentPadding = PaddingValues(bottom = LocalBottomNavigationInset.current),
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(start = 20.dp, end = 20.dp)
-    ) {
-        items(animeWatchingList, key = { it.id }) { item ->
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 5.dp, bottom = 5.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 5.dp, end = 5.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = item.title,
-                            fontSize = 20.sp,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(start = 5.dp),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        TextButton(onClick = { onComplete(item.id) }) {
-                            Text(text = "移动到看完")
-                        }
-                    }
-                    BoxWithConstraints (modifier = Modifier.fillMaxWidth()){
-                        val rowWidth=maxWidth
-                        val spacing=4.dp
-                        val textWidthPlaceholder=40.dp
-                        val totalSpacing=spacing*7
-
-                        val buttonWidth=(rowWidth-totalSpacing-textWidthPlaceholder)/6
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            NumberButton(false, 25, buttonWidth) { onAdjust(item.id, it) }
-                            NumberButton(false, 5, buttonWidth) { onAdjust(item.id, it) }
-                            NumberButton(false, 1, buttonWidth) { onAdjust(item.id, it) }
-                            Text(
-                                text = item.episode.toString(),
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 18.sp
-                            )
-                            NumberButton(true, 1, buttonWidth) { onAdjust(item.id, it) }
-                            NumberButton(true, 5, buttonWidth) { onAdjust(item.id, it) }
-                            NumberButton(true, 25, buttonWidth) { onAdjust(item.id, it) }
-                        }
-                    }
-                }
+    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val colors = MaterialTheme.colorScheme
+    LazyVerticalGrid(columns = GridCells.Adaptive(336.dp * scale),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp,
+            bottom = LocalBottomNavigationInset.current + 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                Text("观看计划", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("正在追番 · ${animeWatchingList.size} 部", style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant)
             }
+        }
+        if (animeWatchingList.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+            Column(Modifier.fillMaxWidth().softPanel().padding(26.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("还没有在看的番剧", style = MaterialTheme.typography.titleMedium)
+                Text("在番剧详情中将状态改为「在看」，就能在这里记录进度。", color = colors.onSurfaceVariant)
+            }
+        }
+        items(animeWatchingList, key = { it.id }) { anime ->
+            EpisodeCard(anime, adjust = { onAdjust(anime.id, it) }, openDetail = { onAnimeClick(anime.id) })
         }
     }
 }
 
 @Composable
-private fun NumberButton(
-    isAdd: Boolean,
-    number: Int,
-    buttonWidth: Dp,
-    onAdjust: (Int) -> Unit
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .width(if(buttonWidth>50.dp) 50.dp else buttonWidth)
-            .height(30.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(MaterialTheme.colorScheme.primaryContainer)
-            // 只提交这一次点击的相对增量，绝不使用组合时捕获的集数。
-            .clickable { onAdjust(if (isAdd) number else -number) }
-    ) {
-        Text(text = if (isAdd) "+$number" else "-$number", fontSize = 14.sp)
+private fun EpisodeCard(anime: AnimeEntity, adjust: (Int) -> Unit, openDetail: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val episode = anime.episode ?: 0
+    val tap = rememberTapFeedback()
+    Column(Modifier.fillMaxWidth().softPanel(26).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            OtakuAnimeCover(title = anime.title, stableKey = anime.id, coverType = OtakuCoverType.Anime,
+                format = OtakuCoverFormat.Portrait, modifier = Modifier.width(56.dp)
+                    .clip(RoundedCornerShape(14.dp)).testTag("plan_cover_${anime.id}")
+                    .clickable(role = Role.Button, onClickLabel = "查看${anime.title}详情", onClick = openDetail),
+                shape = RoundedCornerShape(14.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(anime.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text("已观看 $episode 集", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GlassAction({ adjust(-1) }, Modifier.weight(1f), quiet = true) { Text("-1", fontWeight = FontWeight.Bold) }
+            Box(Modifier.weight(1.25f), contentAlignment = Alignment.Center) {
+                OtakuAnimatedNumber(value = episode, style = MaterialTheme.typography.headlineMedium,
+                    color = colors.onSurface, animationEnabled = LocalAnimations.current)
+            }
+            GlassAction({ adjust(1) }, Modifier.weight(1f)) { Text("+1", fontWeight = FontWeight.Bold) }
+        }
+        // 所有按键只发送相对增量，快速连点仍由原有串行队列处理。
+        FlowRow(Modifier.fillMaxWidth().background(colors.surfaceVariant.copy(alpha = .48f), RoundedCornerShape(18.dp)),
+            horizontalArrangement = Arrangement.SpaceEvenly) {
+            for (delta in listOf(-25, -5, 5, 25)) {
+                TextButton(onClick = { tap(); adjust(delta) }, modifier = Modifier.heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp)) {
+                    Text(if (delta > 0) "+$delta" else "$delta", color = colors.onSurface)
+                }
+            }
+        }
     }
 }

@@ -68,9 +68,7 @@ import com.example.otakumaster.ui.screens.home.model.AnimeStatusTab
 import com.example.otakumaster.ui.theme.LightPrimaryForeground
 import com.example.otakumaster.ui.theme.DarkPrimaryForeground
 import com.example.otakumaster.ui.theme.OtakuMotion
-import com.example.otakumaster.ui.theme.OtakuNeutralAlertDialog
 import com.example.otakumaster.ui.theme.isOtakuInDarkTheme
-import com.example.otakumaster.ui.theme.otakuDialogPalette
 import com.example.otakumaster.utils.CopyToClipboard.copyTextToClipboard
 import com.example.otakumaster.utils.TimeUtils.formatDate
 import kotlinx.coroutines.CancellationException
@@ -483,14 +481,19 @@ internal fun DetailHeader(snapshot: AnimeDetailSnapshot, enabled: Boolean, onSta
 @Composable
 internal fun detailPrimaryForeground() = if (isOtakuInDarkTheme()) DarkPrimaryForeground else LightPrimaryForeground
 
-/** 与首页添加下拉框一致：使用 surface，并在局部消除 Material3 的绿色色调高程。 */
+/** 弹出窗口使用自己的绘制层，不跨窗口采样详情页。 */
 @Composable
 internal fun DetailDropdownMenu(expanded: Boolean, onDismissRequest: () -> Unit,
                                 modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val scheme = MaterialTheme.colorScheme
     MaterialTheme(colorScheme = scheme.copy(surfaceTint = scheme.surface)) {
         DropdownMenu(expanded = expanded, onDismissRequest = onDismissRequest,
-            modifier = modifier.background(scheme.surface), content = content)
+            modifier = modifier, containerColor = scheme.surface, shape = RoundedCornerShape(22.dp),
+            tonalElevation = 0.dp, shadowElevation = 8.dp) {
+            com.example.otakumaster.ui.glass.FrostedPanel {
+                Column(content = content)
+            }
+        }
     }
 }
 
@@ -666,13 +669,7 @@ private fun AnimeDetailHistory(app: OtakuMasterApp, animeId: String, onDismiss: 
 /** 选择菜单不会写库；只有确认按钮才触发软删除。 */
 @Composable
 internal fun AnimeDeleteConfirmation(busy: Boolean, canConfirm: Boolean, onCancel: () -> Unit, onConfirm: () -> Unit) {
-    OtakuNeutralAlertDialog(onDismissRequest = { if (!busy) onCancel() },
-        title = { Text("确认删除番剧？") },
-        text = { Text("确定要删除该番剧吗？\n删除后将不会在正常列表中显示。") },
-        dismissButton = { TextButton(enabled = !busy, onClick = onCancel, modifier = Modifier.testTag("edit_delete_cancel")) { Text("取消", color = if (busy) MaterialTheme.colorScheme.onSurface.copy(alpha = .38f) else otakuDialogPalette().title) } },
-        confirmButton = { TextButton(enabled = !busy && canConfirm, onClick = onConfirm, modifier = Modifier.testTag("edit_delete_confirm")) {
-            Text(if (busy) "删除中…" else "确认删除", color = MaterialTheme.colorScheme.error)
-        } })
+    DetailDeleteConfirmation("番剧", "edit_delete", busy, canConfirm, onCancel, onConfirm)
 }
 
 @Composable

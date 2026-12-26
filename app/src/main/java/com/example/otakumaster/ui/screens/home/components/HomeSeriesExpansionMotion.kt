@@ -34,7 +34,12 @@ internal class HomeSeriesMotion(initial: String?) {
     val progress = Animatable(if (initial == null) 0f else 1f)
 
     // 旧面板先收起再插入新面板，任意时刻最多一个；快速点击取消旧协程并从当前进度继续。
-    suspend fun moveTo(target: String?) {
+    suspend fun moveTo(target: String?, animate: Boolean = true) {
+        if (!animate) {
+            progress.snapTo(if (target == null) 0f else 1f)
+            renderedId = target
+            return
+        }
         if (renderedId != target) {
             if (renderedId != null) progress.animateTo(0f, tween(180))
             renderedId = target

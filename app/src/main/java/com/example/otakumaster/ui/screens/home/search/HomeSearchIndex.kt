@@ -8,11 +8,25 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 
-/** 一条真实作品记录；同名作品可共享文档，但绝不合并 ID。 */
-data class HomeIndexedSearchRecord(
+/** 同名作品共享索引。缓存成功的结果，取消时不保留任务上下文或半成品。 */
+internal class HomeTitleIndex(private val title: String, private val builder: SearchDocumentBuilder) {
+    @Volatile private var cached: AnimeSearchDocument? = null
+
+    fun document(checkCancelled: () -> Unit): AnimeSearchDocument =
+        cached ?: synchronized(this) {
+            cached ?: builder.build(title, checkCancelled).also { cached = it }
+        }
+
+    val sortKey by lazy { HomeNameKey.from(document {}) }
+}
+
+class HomeIndexedSearchRecord internal constructor(
     val record: HomeSearchRecord,
-    val document: AnimeSearchDocument
-)
+    private val title: HomeTitleIndex
+) {
+    val document get() = title.document {}
+    internal fun document(check: () -> Unit) = title.document(check)
+}
 
 /**
  * 只读快照，条目及文档由构建器创建后不再修改。
@@ -21,10 +35,10 @@ data class HomeIndexedSearchRecord(
  */
 class HomeSearchSnapshot internal constructor(
     val entries: List<HomeIndexedSearchRecord>,
-    internal val documentsByTitle: Map<String, AnimeSearchDocument>,
+    internal val documentsByTitle: Map<String, HomeTitleIndex>,
     // OTK-11：快照内统计一次，后续关键词查询不重复扫描全库以计算状态分布。
     internal val seriesById: Map<String, HomeIndexedSeries> = emptyMap(),
-    internal val nameKeys: Map<String, HomeNameKey> = emptyMap()
+    internal val nameKeys: Map<String, HomeTitleIndex> = emptyMap()
 ) {
     val recordCount: Int get() = entries.size
     val distinctTitleCount: Int get() = documentsByTitle.size
@@ -37,7 +51,7 @@ class HomeSearchSnapshot internal constructor(
  * 标题必须按原文而不是标准化形式缓存，否则高亮 UTF-16 坐标会失效。
  * 后续 D2 控制器负责最新请求发布、生命周期及释放旧快照。
  */
-class HomeSearchIndex(private val builder: SearchDocumentBuilder) {
+class HomeSearchIndex(private val builder: SearchDocumentBuilder, private val deferTitles: Boolean = false) {
     suspend fun prepare(
         records: List<HomeSearchRecord>,
         previous: HomeSearchSnapshot? = null
@@ -58,11 +72,14 @@ class HomeSearchIndex(private val builder: SearchDocumentBuilder) {
             if (unchanged) return@withContext previous
         }
         val entries = ArrayList<HomeIndexedSearchRecord>(records.size)
-        val documents = HashMap<String, AnimeSearchDocument>()
-        val nameKeys = HashMap<String, HomeNameKey>()
-        fun cacheName(title: String, document: AnimeSearchDocument? = null) {
-            nameKeys.getOrPut(title) {
-                previous?.nameKeys?.get(title) ?: HomeNameKey.from(document ?: builder.build(title, checkCancelled))
+        val documents = HashMap<String, HomeTitleIndex>()
+        val nameKeys = HashMap<String, HomeTitleIndex>()
+        fun titleIndex(title: String) = nameKeys.getOrPut(title) {
+            previous?.nameKeys?.get(title) ?: HomeTitleIndex(title, builder).also {
+                if (!deferTitles) {
+                    it.document(checkCancelled)
+                    it.sortKey
+                }
             }
         }
         val ids = HashSet<String>()
@@ -70,15 +87,11 @@ class HomeSearchIndex(private val builder: SearchDocumentBuilder) {
         for (record in records) {
             checkCancelled()
             require(ids.add(record.id)) { "Duplicate search record ID: ${record.id}" }
-            val document = documents.getOrPut(record.title) {
-                previous?.documentsByTitle?.get(record.title)
-                    ?: builder.build(record.title, checkCancelled)
-            }
-            entries.add(HomeIndexedSearchRecord(record, document))
-            cacheName(record.title, document)
+            val title = documents.getOrPut(record.title) { titleIndex(record.title) }
+            entries.add(HomeIndexedSearchRecord(record, title))
             record.activeSeriesId?.let {
                 seriesRecords.getOrPut(it) { ArrayList() }.add(record)
-                cacheName(record.seriesName ?: "未命名系列")
+                titleIndex(record.seriesName ?: "未命名系列")
             }
         }
         val series = seriesRecords.mapValues { (_, members) ->

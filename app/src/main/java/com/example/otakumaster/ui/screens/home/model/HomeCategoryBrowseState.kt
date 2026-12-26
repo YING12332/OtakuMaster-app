@@ -150,10 +150,13 @@ internal fun rememberHomeCategoryFeedState(
     feedbackKey: String,
     captureAnchors: Boolean = true
 ): LazyListState {
-    val session = remember(browse, key, criteria, rows, columns, hasContent, feedbackKey, captureAnchors) {
+    // 只读快照转为可操作内容时，只切换锚点记录权限，不重建整个列表的滚动状态。
+    val listState = remember(browse, key, criteria, rows, columns, hasContent, feedbackKey) {
         val position = resolveHomeBrowsePosition(browse.snapshot().forCriteria(criteria), key, rows, columns, hasContent)
-        HomeBrowseSession(key, criteria, rows, columns, hasContent, feedbackKey,
-            LazyListState(position.index, position.offsetPx), captureAnchors)
+        LazyListState(position.index, position.offsetPx)
+    }
+    val session = remember(listState, captureAnchors) {
+        HomeBrowseSession(key, criteria, rows, columns, hasContent, feedbackKey, listState, captureAnchors)
     }
     DisposableEffect(browse, session) {
         browse.attach(session)

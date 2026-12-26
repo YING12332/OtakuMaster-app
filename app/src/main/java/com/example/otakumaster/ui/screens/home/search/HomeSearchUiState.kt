@@ -33,7 +33,7 @@ sealed interface HomeSearchItem {
     val highlightRanges: List<SearchRange>
 
     data class Anime(val record: HomeSearchRecord, override val highlightRanges: List<SearchRange>) : HomeSearchItem {
-        override val key: String get() = "anime_${record.id}"
+        override val key: String = "anime_${record.id}"
         override val displayTitle: String get() = record.title
     }
 
@@ -43,7 +43,7 @@ sealed interface HomeSearchItem {
                       val distribution: HomeSeriesDistribution = HomeSeriesDistribution()) : HomeSearchItem {
         val totalCount: Int get() = if (members.isEmpty()) count else members.size
         val countLabel: String get() = if (count == totalCount) "共 $totalCount 部" else "$count/$totalCount 部"
-        override val key: String get() = "series_$seriesId"
+        override val key: String = "series_$seriesId"
         override val displayTitle: String get() = seriesName
         // 本任务只匹配成员标题，不把成员的字符坐标应用到系列名称。
         override val highlightRanges: List<SearchRange> get() = emptyList()
@@ -69,6 +69,10 @@ class HomeSearchResult internal constructor(
     }.distinct().size,
     val validSeriesIds: Set<String>? = null
 ) {
+    // 随搜索结果在后台一次建好，旋转、返回和布局切换复用同一组 key。
+    internal val itemsByKey = items.associateBy { it.key }
+    internal val itemKeys = itemsByKey.keys.toList()
+
     val emptyReason: HomeSearchEmptyReason? get() = when {
         libraryCount == 0 -> HomeSearchEmptyReason.LibraryEmpty
         categoryCount == 0 -> HomeSearchEmptyReason.CategoryEmpty

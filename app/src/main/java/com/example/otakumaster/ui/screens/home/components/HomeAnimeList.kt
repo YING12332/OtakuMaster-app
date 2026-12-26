@@ -66,6 +66,9 @@ import com.example.otakumaster.ui.screens.home.model.HomeCategoryBrowseState
 import com.example.otakumaster.ui.screens.home.model.rememberHomeCategoryFeedState
 import com.example.otakumaster.core.search.SearchRange
 import com.example.otakumaster.ui.screens.home.search.HomeSearchItem
+import com.example.otakumaster.ui.screens.home.model.HOME_BROWSE_PIN_INDEX
+import com.example.otakumaster.ui.screens.home.model.HOME_BROWSE_COUNTS_INDEX
+import com.example.otakumaster.ui.screens.home.model.HOME_BROWSE_FIRST_ROW
 import com.example.otakumaster.ui.screens.home.search.HomeSearchPresentation
 import com.example.otakumaster.ui.screens.home.model.buildHomeSeriesRows
 import com.example.otakumaster.ui.screens.home.model.homeSeriesPanelKey
@@ -73,7 +76,7 @@ import com.example.otakumaster.ui.screens.home.model.homeSeriesMemberKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.withContext
 
@@ -342,17 +345,10 @@ fun HomeLibraryFeed(
         val controlsMaxHeight = usableHeight - minOf(48.dp, usableHeight / 3f)
         // OTK-09 E/G：新搜索直接使用轻量卡片数据；旧 Preview 和调用方仍兼容原实体。
         val searchResult = searchPresentation?.displayed
-        val cards = remember(result, searchResult) {
-            if (searchResult != null) searchResult.items.map { item ->
-                when (item) {
-                    is HomeSearchItem.Anime -> HomeFeedCard(item.key, item.record.id, item.displayTitle,
-                        item.record.currentStatus.toZhStatus(), false, item.highlightRanges,
-                        item.record.episode, item.record.tags)
-                    is HomeSearchItem.Series -> HomeFeedCard(item.key, item.seriesId, item.displayTitle,
-                        item.countLabel, true, item.highlightRanges, seriesInfo = item)
-                }
-            } else (result as? HomeGridResult.Content)?.items.orEmpty().map { item ->
-                when (item) {
+        val legacyCards = remember(result, searchResult) {
+            if (searchResult != null) emptyMap()
+            else (result as? HomeGridResult.Content)?.items.orEmpty().associate { item ->
+                item.key to when (item) {
                     is HomeListItem.Anime -> HomeFeedCard(item.key, item.anime.id, item.displayTitle,
                         item.anime.currentStatus.toZhStatus(), false,
                         episode = item.anime.episode, tags = item.anime.tags)
@@ -362,30 +358,29 @@ fun HomeLibraryFeed(
             }
         }
         val currentContent = result is HomeGridResult.Content && (searchPresentation?.ready != false)
-        val cardsByKey = remember(cards) { cards.associateBy { it.key } }
-        val availableSeries = remember(cards) { cards.mapNotNull { card ->
-            card.seriesInfo?.takeIf { it.members.isNotEmpty() }?.let { it.seriesId to it }
-        }.toMap() }
+        fun availableSeries(id: String) = (searchResult?.itemsByKey?.get("series_$id") as? HomeSearchItem.Series)
+            ?.takeIf { it.members.isNotEmpty() }
         // 仅用已发布的完整快照清理失效系列；分类或关键词过滤掉的系列仍保留展开记录。
         LaunchedEffect(currentContent, searchResult?.validSeriesIds) {
             if (currentContent) searchResult?.validSeriesIds?.let { expansion.value = expansion.value.retain(it) }
         }
         val displayedTab = searchResult?.request?.tab ?: selectedTab
         val folded = searchResult?.request?.folded == true
-        val requestedId = expansion.value.byTab[displayedTab]?.takeIf { folded && it in availableSeries }
+        val requestedId = expansion.value.byTab[displayedTab]?.takeIf { folded && availableSeries(it) != null }
         val motion = remember(displayedTab, displayMode, folded) { HomeSeriesMotion(requestedId) }
-        LaunchedEffect(motion, requestedId) { motion.moveTo(requestedId) }
-        val expandedSeries = motion.renderedId?.let { availableSeries[it] }
+        val animations = com.example.otakumaster.ui.glass.LocalAnimations.current
+        LaunchedEffect(motion, requestedId, animations) { motion.moveTo(requestedId, animations) }
+        val expandedSeries = motion.renderedId?.let { availableSeries(it) }
         val panelKey = expandedSeries?.let { homeSeriesPanelKey(it.seriesId) }
         val memberRows = remember(expandedSeries) { expandedSeries?.members.orEmpty().associateBy {
             homeSeriesMemberKey(expandedSeries!!.seriesId, it.anime.record.id)
         } }
-        val rowKeys = remember(cards, columns, expandedSeries?.seriesId, memberRows) {
-            buildHomeSeriesRows(cards.map { it.key }, columns, expandedSeries?.key,
+        val rowKeys = remember(searchResult, legacyCards, columns, expandedSeries?.seriesId, memberRows) {
+            buildHomeSeriesRows(searchResult?.itemKeys ?: legacyCards.keys.toList(), columns, expandedSeries?.key,
                 if (panelKey == null) emptyList() else listOf(panelKey) + memberRows.keys)
         }
         val notchFraction = remember(rowKeys, panelKey, columns) {
-            val index = rowKeys.indexOfFirst { it.firstOrNull() == panelKey }
+            val index = if (panelKey == null) -1 else rowKeys.indexOfFirst { it.firstOrNull() == panelKey }
             val owningRow = rowKeys.getOrNull(index - 1)
             val column = owningRow?.lastIndex ?: 0
             (column + .5f) / columns
@@ -398,8 +393,8 @@ fun HomeLibraryFeed(
         val managed = categoryBrowseState != null && browseCriteria != null &&
             scrollableHeader != null && pinnedControls != null
         val feedState = if (managed) {
-            rememberHomeCategoryFeedState(categoryBrowseState!!, HomeBrowseKey(selectedTab, displayMode),
-                browseCriteria!!, rowKeys, columns, result is HomeGridResult.Content,
+            rememberHomeCategoryFeedState(categoryBrowseState, HomeBrowseKey(selectedTab, displayMode),
+                browseCriteria, rowKeys, columns, result is HomeGridResult.Content,
                 if (result == HomeGridResult.Error) "home_error" else "home_loading",
                 captureAnchors = currentContent)
         } else state
@@ -408,10 +403,11 @@ fun HomeLibraryFeed(
         // 同分类搜索、排序、刷新不触发分类切换动画。
         val bodyAlpha = remember { Animatable(1f) }
         var lastShownTab by remember { mutableStateOf(selectedTab) }
-        LaunchedEffect(managed, selectedTab, currentContent) {
+        LaunchedEffect(managed, selectedTab, currentContent, animations) {
             bodyAlpha.snapTo(1f)
             if (managed && currentContent && lastShownTab != selectedTab) {
                 lastShownTab = selectedTab
+                if (!animations) return@LaunchedEffect
                 bodyAlpha.snapTo(.65f)
                 bodyAlpha.animateTo(1f, tween(150))
             }
@@ -429,45 +425,40 @@ fun HomeLibraryFeed(
         // 短列表/空列表也能滚到搜索栏吸顶，不必人为追加整屏空白。
         // 只计算共享头部之后的内容高度；实际测量后用尾部 Spacer 补足最小滚动范围。
         val enableTail = scrollableHeader != null && pinnedControls != null && result is HomeGridResult.Content
-        val bodyKeys = remember(result, rowKeys, columns, displayMode, pinnedControls != null) {
-            buildList<String> {
-                if (pinnedControls != null) add(pinnedKey)
-                if (result is HomeGridResult.Content) {
-                    add("home_counts")
-                    if (rowKeys.isEmpty()) add("home_empty")
-                    else rowKeys.forEach { add("${displayMode.name}_row_${it.first()}") }
-                }
-            }
-        }
         val bodyTarget = with(density) {
             (maxHeight.roundToPx() - contentPadding.calculateBottomPadding().roundToPx()).coerceAtLeast(0)
         }
         // 先给予足够滚动范围，再根据可见项实测精确收回多余空间。
         // 条件变化时不让短反馈把已吸顶的工具栏强行拉回顶部卡片下方。
         // OTK-10：集数、标签变化可能改变列表高度但不改变作品 key，成功快照变化时重新实测尾部。
-        var tailHeight by remember(feedState, bodyKeys, bodyTarget, enableTail, result, innerWidth, fontScale, spacing, searchResult,
+        var tailHeight by remember(feedState, rowKeys, displayMode, bodyTarget, enableTail, result, innerWidth, fontScale, spacing, searchResult,
             searchPresentation?.showProgress, searchPresentation?.failed, searchPresentation?.stale, animating) {
             mutableIntStateOf(if (enableTail) bodyTarget else 0)
         }
-        LaunchedEffect(feedState, bodyKeys, bodyTarget, enableTail, result, innerWidth, fontScale, spacing, searchResult,
+        LaunchedEffect(feedState, rowKeys, displayMode, bodyTarget, enableTail, result, innerWidth, fontScale, spacing, searchResult,
             searchPresentation?.showProgress, searchPresentation?.failed, searchPresentation?.stale, animating) {
             if (!enableTail) return@LaunchedEffect
-            val keys = bodyKeys.toHashSet()
-            val measured = HashMap<Any, Int>()
-            var enough = false
-            snapshotFlow { feedState.layoutInfo.visibleItemsInfo.map { it.key to it.size } }.collect { visible ->
-                if (!enough) {
-                    visible.forEach { (key, size) -> if (key in keys) measured[key] = size }
-                    val knownHeight = measured.values.sumOf { it.toLong() }
-                    if (knownHeight >= bodyTarget.toLong()) {
-                        tailHeight = 0
-                        enough = !animating // 长列表无需继续为每个作品累计尺寸。
-                        // 展开/收起期间尺寸变化仍继续采样；结束后重测短列表尾部。
-                        if (enough) measured.clear()
-                    } else if (measured.size == keys.size) {
-                        tailHeight = (bodyTarget.toLong() - knownHeight).coerceAtLeast(0L).toInt()
+            // 只验证屏幕里实际出现的项，避免启动时为整库拼接行名并构造哈希表。
+            val bodyCount = 2 + rowKeys.size.coerceAtLeast(1)
+            val measured = HashMap<Int, Int>()
+            var knownHeight = 0L
+            snapshotFlow { feedState.layoutInfo }.first { layout ->
+                for (item in layout.visibleItemsInfo) {
+                    val expected = when (item.index) {
+                        HOME_BROWSE_PIN_INDEX -> pinnedKey
+                        HOME_BROWSE_COUNTS_INDEX -> "home_counts"
+                        else -> {
+                            val index = item.index - HOME_BROWSE_FIRST_ROW
+                            if (index == 0 && rowKeys.isEmpty()) "home_empty"
+                            else rowKeys.getOrNull(index)?.let { "${displayMode.name}_row_${it.first()}" }
+                        }
                     }
+                    if (item.key == expected) knownHeight += item.size - (measured.put(item.index, item.size) ?: 0)
                 }
+                if (knownHeight >= bodyTarget || measured.size == bodyCount) {
+                    tailHeight = (bodyTarget - knownHeight).coerceAtLeast(0L).toInt()
+                }
+                !animating && (knownHeight >= bodyTarget || measured.size == bodyCount)
             }
         }
         HomeGlassFeed(feedState, contentPadding, pinnedKey, controlsMaxHeight, spacing / 2f,
@@ -555,20 +546,21 @@ fun HomeLibraryFeed(
                                 else -> Row(bodyFade.then(cardFade).fillMaxWidth().padding(bottom = rowSpacing),
                                     horizontalArrangement = Arrangement.spacedBy(spacing)) {
                                     row.forEach { itemKey ->
-                                        val item = cardsByKey.getValue(itemKey)
-                                        // 行的首项作为稳定 key；内部按真实作品 ID 保持封面及点击对象稳定。
-                                        androidx.compose.runtime.key(item.key) {
-                                            Box(Modifier.weight(1f)) {
-                                                val info = item.seriesInfo?.takeIf { it.members.isNotEmpty() }
-                                                HomeTextCard(item.title, item.id, item.sub, item.isSeries,
-                                                    {
-                                                        if (info != null) expansion.value = expansion.value.toggle(displayedTab, info.seriesId)
-                                                        else if (item.isSeries) onSeriesClick(item.id) else onAnimeClick(item.id)
-                                                    }, context, displayMode, item.highlights, enabled = currentContent,
-                                                    episode = item.episode, tags = item.tags, seriesInfo = info,
-                                                    expanded = motion.renderedId == item.id && info != null && requestedId == item.id,
-                                                    onSeriesDetail = if (info == null) null else { { onSeriesClick(item.id) } })
-                                            }
+                                        // 行已有稳定 key。行复用时保留同列布局，作品相关内容按 itemKey 更新。
+                                        val item = remember(searchResult, legacyCards, itemKey) {
+                                            searchResult?.itemsByKey?.getValue(itemKey)?.toFeedCard()
+                                                ?: legacyCards.getValue(itemKey)
+                                        }
+                                        Box(Modifier.weight(1f)) {
+                                            val info = item.seriesInfo?.takeIf { it.members.isNotEmpty() }
+                                            HomeTextCard(item.title, item.id, item.sub, item.isSeries,
+                                                {
+                                                    if (info != null) expansion.value = expansion.value.toggle(displayedTab, info.seriesId)
+                                                    else if (item.isSeries) onSeriesClick(item.id) else onAnimeClick(item.id)
+                                                }, context, displayMode, item.highlights, enabled = currentContent,
+                                                episode = item.episode, tags = item.tags, seriesInfo = info,
+                                                expanded = motion.renderedId == item.id && info != null && requestedId == item.id,
+                                                onSeriesDetail = if (info == null) null else { { onSeriesClick(item.id) } })
                                         }
                                     }
                                     repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
@@ -615,6 +607,13 @@ fun HomeLibraryFeed(
 }
 
 /** 正式搜索及旧实体列表共享的卡片显示字段，不含数据库实体。 */
+private fun HomeSearchItem.toFeedCard() = when (this) {
+    is HomeSearchItem.Anime -> HomeFeedCard(key, record.id, displayTitle, record.currentStatus.toZhStatus(),
+        false, highlightRanges, record.episode, record.tags)
+    is HomeSearchItem.Series -> HomeFeedCard(key, seriesId, displayTitle, countLabel, true,
+        highlightRanges, seriesInfo = this)
+}
+
 private data class HomeFeedCard(val key: String, val id: String, val title: String, val sub: String,
                                 val isSeries: Boolean, val highlights: List<SearchRange> = emptyList(),
                                 val episode: Int? = null, val tags: List<String> = emptyList(),

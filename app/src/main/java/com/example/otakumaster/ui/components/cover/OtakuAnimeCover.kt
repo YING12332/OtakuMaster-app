@@ -16,7 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -233,47 +232,13 @@ fun OtakuAnimeCover(
 
     // ---------- 颜色过渡 ----------
 
-    val animationDuration = if (animateColors) {
-
-        240
-
-    } else {
-
-        0
-    }
-
-    val startColor by animateColorAsState(
-
-        targetValue = targetColors.start,
-
-        animationSpec = tween(
-            durationMillis = animationDuration
-        ),
-
-        label = "OtakuCoverStartColor"
-    )
-
-    val endColor by animateColorAsState(
-
-        targetValue = targetColors.end,
-
-        animationSpec = tween(
-            durationMillis = animationDuration
-        ),
-
-        label = "OtakuCoverEndColor"
-    )
-
-    val foregroundColor by animateColorAsState(
-
-        targetValue = targetColors.foreground,
-
-        animationSpec = tween(
-            durationMillis = animationDuration
-        ),
-
-        label = "OtakuCoverForegroundColor"
-    )
+    // 固定 ID 的列表封面直接使用目标色，避免每张封面建立三套动画状态与协程。
+    val startColor = if (animateColors) animateColorAsState(targetColors.start, tween(240),
+        label = "OtakuCoverStartColor").value else targetColors.start
+    val endColor = if (animateColors) animateColorAsState(targetColors.end, tween(240),
+        label = "OtakuCoverEndColor").value else targetColors.end
+    val foregroundColor = if (animateColors) animateColorAsState(targetColors.foreground, tween(240),
+        label = "OtakuCoverForegroundColor").value else targetColors.foreground
 
     val gradient = remember(
 

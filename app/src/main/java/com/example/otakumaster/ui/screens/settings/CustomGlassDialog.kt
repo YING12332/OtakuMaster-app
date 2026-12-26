@@ -25,6 +25,8 @@ import com.example.otakumaster.core.GlassParameter
 import com.example.otakumaster.core.GlassParameter.*
 import com.example.otakumaster.core.GlassTuning
 import com.example.otakumaster.ui.glass.LocalGlassQuality
+import com.example.otakumaster.ui.glass.FrostedPanel
+import com.example.otakumaster.ui.glass.GlassAction
 import com.example.otakumaster.ui.glass.LocalGlassTuning
 import com.example.otakumaster.ui.glass.OtakuGlassSurface
 import com.example.otakumaster.ui.screens.home.layout.HomeWallpaper
@@ -111,7 +113,7 @@ internal fun CustomGlassDialog(
                     }
                 }
             }
-            Surface(Modifier.widthIn(max = if (wide) 860.dp else 520.dp).fillMaxWidth()
+            FrostedPanel(Modifier.widthIn(max = if (wide) 860.dp else 520.dp).fillMaxWidth()
                 .heightIn(max = 780.dp).fillMaxHeight(), shape = RoundedCornerShape(28.dp)) {
                 Column(Modifier.padding(horizontal = 20.dp)) {
                     Text("自定义 · $target", Modifier.padding(vertical = if (compact) 6.dp else 14.dp),
@@ -129,8 +131,8 @@ internal fun CustomGlassDialog(
                     HorizontalDivider()
                     Row(Modifier.fillMaxWidth().padding(vertical = if (compact) 2.dp else 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
-                        TextButton(onClick = onDismiss) { Text("取消") }
-                        Button(onClick = { onApply(draft) }) { Text("应用") }
+                        GlassAction(onClick = onDismiss, quiet = true) { Text("取消") }
+                        GlassAction(onClick = { onApply(draft) }) { Text("应用") }
                     }
                 }
             }

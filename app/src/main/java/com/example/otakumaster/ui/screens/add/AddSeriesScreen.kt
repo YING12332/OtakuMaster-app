@@ -1,5 +1,9 @@
 package com.example.otakumaster.ui.screens.add
 
+import com.example.otakumaster.ui.glass.*
+import com.example.otakumaster.ui.components.action.MenuAction
+import com.example.otakumaster.ui.components.action.OtakuActionMenu
+
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -195,11 +199,10 @@ internal fun ManageSeriesScreen(repo: AnimeSeriesRepository, onBack: () -> Unit,
     // -----------------------------
     val palette = otakuDialogPalette()
     val gridState = key(trimmed, onlyEmpty, sortName, asc) { rememberLazyGridState() }
-    Scaffold(modifier = Modifier.fillMaxSize(),
+    Scaffold(modifier = Modifier.fillMaxSize(), containerColor = androidx.compose.ui.graphics.Color.Transparent,
         snackbarHost = { SnackbarHost(snackbarHostState) }, topBar = {
-        CenterAlignedTopAppBar(title = { Text("管理系列") }, navigationIcon = {
-            IconButton(onClick = onBack, enabled = !busy) { Icon(Icons.Default.ArrowBack, "返回") }
-        }, actions = { Spacer(Modifier.width(48.dp)) }, windowInsets = WindowInsets(0)) // 贴顶：避免 TopAppBar 偏下
+        GlassPageBar("管理系列", onBack, enabled = !busy,
+            compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480)
     }) { innerPadding ->
         // -----------------------------
         // 3) 表单内容（保持美观：卡片 + 间距）
@@ -320,9 +323,9 @@ internal fun ManageSeriesScreen(repo: AnimeSeriesRepository, onBack: () -> Unit,
 @Composable
 private fun EmptySeriesFilter(checked: Boolean, enabled: Boolean, onChecked: (Boolean) -> Unit) {
     Row(Modifier.heightIn(min = 48.dp).toggleable(value = checked, enabled = enabled,
-        role = Role.Checkbox, onValueChange = onChecked).testTag("manage_series_empty_filter"),
+        role = Role.Switch, onValueChange = onChecked).testTag("manage_series_empty_filter"),
         verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked, onCheckedChange = null, enabled = enabled)
+        LiquidToggle(checked, enabled)
         Spacer(Modifier.width(8.dp)); Text("仅显示空系列", style = MaterialTheme.typography.bodyMedium)
     }
 }
@@ -332,7 +335,7 @@ private fun ManageSeriesRow(row: SeriesManagementRecord, shape: RoundedCornerSha
     onRename: () -> Unit, onDelete: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     val palette = otakuDialogPalette()
-    Column(Modifier.fillMaxWidth().clip(shape).background(palette.container)) {
+    Column(Modifier.fillMaxWidth().clip(shape).background(palette.container.copy(alpha = .82f))) {
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag("manage_series_row_${row.id}"), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).clickable(enabled = enabled, interactionSource = remember { MutableInteractionSource() },
                 indication = null, onClick = onOpen).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp),
@@ -346,12 +349,9 @@ private fun ManageSeriesRow(row: SeriesManagementRecord, shape: RoundedCornerSha
                     modifier = Modifier.size(48.dp).testTag("manage_series_more_${row.id}")) {
                     Icon(Icons.Default.MoreVert, "${row.name} 更多", tint = palette.secondary)
                 }
-                DropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false },
-                    modifier = Modifier.background(palette.container)) {
-                    DropdownMenuItem(text = { Text("修改名称") }, onClick = { expanded = false; onRename() })
-                    DropdownMenuItem(text = { Text("删除系列", color = MaterialTheme.colorScheme.error) },
-                        onClick = { expanded = false; onDelete() })
-                }
+                OtakuActionMenu(expanded && enabled, { expanded = false },
+                    MenuAction("修改名称", onClick = onRename),
+                    MenuAction("删除系列", destructive = true, onClick = onDelete))
             }
         }
         if (!last) Divider(color = palette.border)
@@ -364,7 +364,7 @@ private fun SeriesSortDialog(initialSort: SeriesManageSort, initialAsc: Boolean,
     var choice by rememberSaveable { mutableStateOf(initialSort.name) }
     var asc by rememberSaveable { mutableStateOf(initialAsc) }
     OtakuNeutralAlertDialog(onDismissRequest = onDismiss, title = { Text("排列方式") }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+        Column {
             SeriesManageSort.values().forEach { item ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { choice = item.name }, verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(selected = choice == item.name, onClick = null)
@@ -372,19 +372,9 @@ private fun SeriesSortDialog(initialSort: SeriesManageSort, initialAsc: Boolean,
                 }
             }
             // OTK-19 F-R2：排序方向使用当前主题主色，而非 Material3 默认 secondaryContainer。
-            val scheme = MaterialTheme.colorScheme
-            val palette = otakuDialogPalette()
-            val directionColors = FilterChipDefaults.filterChipColors(
-                containerColor = palette.container,
-                labelColor = palette.title,
-                selectedContainerColor = scheme.primary,
-                selectedLabelColor = scheme.onPrimary
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = asc, onClick = { asc = true }, label = { Text("升序") }, colors = directionColors)
-                FilterChip(selected = !asc, onClick = { asc = false }, label = { Text("降序") }, colors = directionColors)
-            }
+            GlassSegments(listOf(true, false), asc, { if (it) "升序" else "降序" },
+                { "series_direction_$it" }) { asc = it }
         }
-    }, dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-        confirmButton = { TextButton(onClick = { onApply(SeriesManageSort.valueOf(choice), asc) }) { Text("确定") } })
+    }, dismissButton = { GlassAction(quiet = true, onClick = onDismiss) { Text("取消") } },
+        confirmButton = { GlassAction(onClick = { onApply(SeriesManageSort.valueOf(choice), asc) }) { Text("确定") } })
 }

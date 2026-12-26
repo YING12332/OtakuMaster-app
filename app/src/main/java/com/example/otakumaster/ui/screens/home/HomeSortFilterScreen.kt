@@ -1,5 +1,7 @@
 package com.example.otakumaster.ui.screens.home
 
+import com.example.otakumaster.ui.glass.*
+
 import android.annotation.SuppressLint
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -109,13 +111,7 @@ internal fun HomeSortFilterContent(
     // OTK-12 R1：排序与筛选页面统一使用主要品牌色系。
     val scheme = MaterialTheme.colorScheme
 
-// 排序依据、排序方向、匹配方式及候选标签的统一配色。
-    val selectionChipColors = FilterChipDefaults.filterChipColors(
-        selectedContainerColor = scheme.primary,
-        selectedLabelColor = scheme.onPrimary
-    )
-
-// 已选标签胶囊配色，与其他选择按钮保持一致。
+    // 已选标签胶囊配色，与其他选择按钮保持一致。
     val selectedTagChipColors = InputChipDefaults.inputChipColors(
         selectedContainerColor = scheme.primary,
         selectedLabelColor = scheme.onPrimary
@@ -130,33 +126,27 @@ internal fun HomeSortFilterContent(
     val selected = draft.filter.tags.sorted()
     fun toggle(tag: String) { draft = draft.copy(filter = draft.filter.toggle(tag)) }
     Scaffold(
+        containerColor = Color.Transparent,
         modifier = Modifier.fillMaxSize().testTag("home_sort_filter_page"),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(title = { Text("排序与筛选") }, navigationIcon = {
-                IconButton(onClick = { focus.clearFocus(); onBack() }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
-                }
-            }, windowInsets = WindowInsets(0, 0, 0, 0))
+            GlassPageBar("排序与筛选", { focus.clearFocus(); onBack() },
+                compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480)
         },
         bottomBar = {
-            Surface(tonalElevation = 2.dp) {
+            Surface(color = scheme.surface.copy(alpha = .76f)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = { draft = HomeSortFilterSettings(); search = ""; focus.clearFocus() },
+                    GlassAction(quiet = true, onClick = { draft = HomeSortFilterSettings(); search = ""; focus.clearFocus() },
                         modifier = Modifier.weight(1f).testTag("sort_filter_reset")) { Text("重置") }
-                    Button(
+                    GlassAction(
                         onClick = {
                             focus.clearFocus()
                             onApply(draft)
                         },
                         modifier = Modifier
                             .weight(2f)
-                            .testTag("sort_filter_apply"),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = scheme.primary,
-                            contentColor = Color.White
-                        )
+                            .testTag("sort_filter_apply")
                     ) {
                         Text(
                             text = "应用",
@@ -176,25 +166,16 @@ internal fun HomeSortFilterContent(
                 Text("排序依据", style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.height(8.dp))
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val columns = if (maxWidth >= 300.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)) 2 else 1
+                    val available = maxWidth / LocalDensity.current.fontScale.coerceAtLeast(1f)
+                    val columns = when {
+                        available >= 560.dp -> 4
+                        available >= 270.dp -> 2
+                        else -> 1
+                    }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         HomeSortBasis.entries.chunked(columns).forEach { row ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                row.forEach { basis ->
-                                    FilterChip(
-                                        selected = draft.sort.basis == basis,
-                                        onClick = {
-                                            draft = draft.copy(
-                                                sort = HomeLibrarySort.of(basis, draft.sort.direction)
-                                            )
-                                        },
-                                        label = { Text(basis.label) },
-                                        colors = selectionChipColors,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("sort_basis_${basis.name}")
-                                    )
-                                }
+                            GlassSegments(row, draft.sort.basis, { it.label }, { "sort_basis_${it.name}" }) {
+                                draft = draft.copy(sort = HomeLibrarySort.of(it, draft.sort.direction))
                             }
                         }
                     }
@@ -204,26 +185,14 @@ internal fun HomeSortFilterContent(
                 Text("排序方向", style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.height(8.dp))
                 val title = draft.sort.basis == HomeSortBasis.Title
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val directions = if (title) listOf(SortDirection.ASC, SortDirection.DESC) else listOf(SortDirection.DESC, SortDirection.ASC)
-                    directions.forEach { direction ->
-                        val label = if (title) {
-                            if (direction == SortDirection.ASC) "A–Z" else "Z–A"
-                        } else if (direction == SortDirection.DESC) "最近优先" else "最早优先"
-                        FilterChip(
-                            selected = draft.sort.direction == direction,
-                            onClick = {
-                                draft = draft.copy(
-                                    sort = HomeLibrarySort.of(draft.sort.basis, direction)
-                                )
-                            },
-                            label = { Text(label) },
-                            colors = selectionChipColors,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("sort_direction_${direction.name}")
-                        )
-                    }
+                val directions = if (title) listOf(SortDirection.ASC, SortDirection.DESC)
+                    else listOf(SortDirection.DESC, SortDirection.ASC)
+                GlassSegments(directions, draft.sort.direction, { direction ->
+                    if (title) {
+                        if (direction == SortDirection.ASC) "A–Z" else "Z–A"
+                    } else if (direction == SortDirection.DESC) "最近优先" else "最早优先"
+                }, { "sort_direction_${it.name}" }) {
+                    draft = draft.copy(sort = HomeLibrarySort.of(draft.sort.basis, it))
                 }
                 if (draft.sort.basis == HomeSortBasis.Trace) Text("没有痕迹的番剧始终置底", style = MaterialTheme.typography.bodySmall)
                 if (title) Text("中文逐字取拼音首字母，与英文混合排序；同键英文优先", style = MaterialTheme.typography.bodySmall)
@@ -234,22 +203,8 @@ internal fun HomeSortFilterContent(
                 Text("标签筛选", style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(12.dp))
                 Text("标签匹配方式", style = MaterialTheme.typography.titleSmall)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HomeTagMatchMode.entries.forEach { mode ->
-                        FilterChip(
-                            selected = draft.filter.mode == mode,
-                            onClick = {
-                                draft = draft.copy(
-                                    filter = draft.filter.withMode(mode)
-                                )
-                            },
-                            label = { Text(mode.label) },
-                            colors = selectionChipColors,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("tag_mode_${mode.name}")
-                        )
-                    }
+                GlassSegments(HomeTagMatchMode.entries, draft.filter.mode, { it.label }, { "tag_mode_${it.name}" }) {
+                    draft = draft.copy(filter = draft.filter.withMode(it))
                 }
             }
             item("selected_header") { Text("已选标签 · ${selected.size}个", style = MaterialTheme.typography.titleSmall) }
@@ -258,7 +213,7 @@ internal fun HomeSortFilterContent(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     chunk.forEach { tag ->
                         val absent = options != null && tag !in available
-                        InputChip(
+                        InputChip(shape = RoundedCornerShape(24.dp),
                             selected = true,
                             onClick = { toggle(tag) },
                             label = {
@@ -276,7 +231,7 @@ internal fun HomeSortFilterContent(
                 Text("全部标签", style = MaterialTheme.typography.titleSmall)
                 OutlinedTextField(value = search, onValueChange = { search = it }, singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("tag_search"), label = { Text("搜索标签") },
-                    shape = RoundedCornerShape(14.dp), trailingIcon = {
+                    shape = RoundedCornerShape(20.dp), colors = glassFieldColors(), trailingIcon = {
                         if (search.isNotEmpty()) TextButton(onClick = { search = "" }) { Text("清除") }
                     })
             }
@@ -289,7 +244,7 @@ internal fun HomeSortFilterContent(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     chunk.forEach { option ->
                         val chosen = option.label in draft.filter.tags
-                        FilterChip(
+                        FilterChip(shape = RoundedCornerShape(24.dp),
                             selected = chosen,
                             onClick = { toggle(option.label) },
                             label = {
@@ -297,7 +252,7 @@ internal fun HomeSortFilterContent(
                                     "${if (chosen) "✓ " else ""}${option.label} ${option.count}"
                                 )
                             },
-                            colors = selectionChipColors,
+                            colors = tagChipColors(option.label),
                             modifier = Modifier.testTag("tag_option_${option.label}")
                         )
                     }

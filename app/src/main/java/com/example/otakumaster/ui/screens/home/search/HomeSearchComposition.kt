@@ -19,13 +19,16 @@ fun rememberHomeSearchController(
     observeRecords: () -> Flow<List<HomeSearchRecord>>,
     index: HomeSearchIndex,
     request: HomeSearchRequest,
-    prepareRecords: suspend (List<HomeSearchRecord>, HomeSearchSnapshot?) -> HomeSearchSnapshot = index::prepare
+    prepareRecords: suspend (List<HomeSearchRecord>, HomeSearchSnapshot?) -> HomeSearchSnapshot = index::prepare,
+    initialPreview: HomeSearchResult? = null,
+    search: suspend (HomeSearchSnapshot, HomeSearchRequest) -> HomeSearchResult = HomeSearchEngine::search
 ): HomeSearchController? {
     val scope = rememberCoroutineScope()
     val latest by rememberUpdatedState(request)
     var controller by remember(observeRecords, index, scope, prepareRecords) { mutableStateOf<HomeSearchController?>(null) }
     DisposableEffect(observeRecords, index, scope, prepareRecords) {
-        val created = HomeSearchController(scope, observeRecords, prepareRecords, latest)
+        val created = HomeSearchController(scope, observeRecords, prepareRecords, latest,
+            initialPreview = initialPreview, search = search)
         controller = created
         onDispose { created.close() }
     }
@@ -34,8 +37,9 @@ fun rememberHomeSearchController(
 }
 
 @Composable
-fun homeSearchPresentation(controller: HomeSearchController?, request: HomeSearchRequest): HomeSearchPresentation {
+fun homeSearchPresentation(controller: HomeSearchController?, request: HomeSearchRequest,
+    initialPreview: HomeSearchResult? = null): HomeSearchPresentation {
     val state = if (controller != null) controller.state.collectAsState().value
-        else HomeSearchUiState.Pending(request, null, HomeSearchStage.Data, true)
+        else HomeSearchUiState.Pending(request, initialPreview, HomeSearchStage.Data, initialPreview == null)
     return remember(state, request) { HomeSearchPresentation.from(state, request) }
 }

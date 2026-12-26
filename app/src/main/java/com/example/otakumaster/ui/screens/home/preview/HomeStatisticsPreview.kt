@@ -11,7 +11,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.otakumaster.data.query.LibraryStatistics
 import com.example.otakumaster.ui.screens.home.components.HomeTopRegion
-import com.example.otakumaster.ui.screens.home.model.HomeView
 import com.example.otakumaster.ui.screens.home.model.HomeStatisticsState
 import com.example.otakumaster.ui.theme.OtakuMasterTheme
 
@@ -23,12 +22,12 @@ private fun StatsSample(dark: Boolean = false, compact: Boolean = false) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("统计预览 · 示例数据")
-            HomeTopRegion(HomeStatisticsState.Ready(LibraryStatistics(count + 12, 12, 86, planCount = count)), HomeView.Library, {}, true, compact = compact)
+            HomeTopRegion(HomeStatisticsState.Ready(LibraryStatistics(count + 12, 12, 86, planCount = count)), compact = compact)
             TextButton(onClick = { count++ }) { Text("增加示例想看") }
-            HomeTopRegion(HomeStatisticsState.Loading, HomeView.Library, {}, true, compact = compact)
-            HomeTopRegion(HomeStatisticsState.Error, HomeView.Library, {}, true, compact = compact, onRetryStatistics = { count = 328L })
-            HomeTopRegion(HomeStatisticsState.Ready(LibraryStatistics(0, 0, 0)), HomeView.Library, {}, false, compact = compact)
-            HomeTopRegion(HomeStatisticsState.Ready(LibraryStatistics(Long.MAX_VALUE, 123456789, Long.MAX_VALUE, planCount = Long.MAX_VALUE - 123456789L)), HomeView.Library, {}, true, compact = compact)
+            HomeTopRegion(HomeStatisticsState.Loading, compact = compact)
+            HomeTopRegion(HomeStatisticsState.Error, compact = compact, onRetryStatistics = { count = 328L })
+            HomeTopRegion(HomeStatisticsState.Ready(LibraryStatistics(0, 0, 0)), compact = compact)
+            HomeTopRegion(HomeStatisticsState.Ready(LibraryStatistics(Long.MAX_VALUE, 123456789, Long.MAX_VALUE, planCount = Long.MAX_VALUE - 123456789L)), compact = compact)
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.example.otakumaster.ui.screens.detail
 
+import com.example.otakumaster.ui.glass.*
+
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -81,10 +83,8 @@ internal fun AnimeTraceEditor(
             dismissOnBackPress = !busy, dismissOnClickOutside = !busy && !draft.fullscreen)) {
         NeutralDialogElevation {
             // 固定首选尺寸由窗口约束收缩（横屏/IME/分屏），不由文字行数决定。
-            Surface(Modifier.size(width, height).testTag("detail_trace_editor"),
-                shape = RoundedCornerShape(corner), color = palette.container,
-                contentColor = palette.title, tonalElevation = 0.dp,
-                shadowElevation = if (draft.fullscreen) 0.dp else 6.dp) {
+            FrostedPanel(Modifier.size(width, height).testTag("detail_trace_editor"),
+                shape = RoundedCornerShape(corner)) {
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val compact = maxHeight < 260.dp || maxWidth < 300.dp
                     val padding = if (compact) 8.dp else if (draft.fullscreen) 16.dp else 20.dp
@@ -92,15 +92,11 @@ internal fun AnimeTraceEditor(
                     // 横屏键盘占用较大时，将操作并入标题行，为正文保留可编辑空间。
                     val inlineActions = maxHeight < 180.dp && maxWidth >= 300.dp
                     val actions: @Composable () -> Unit = {
-                        TextButton(onClick = { requestClose(onCancel) }, enabled = !busy,
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("detail_trace_cancel"),
-                            colors = ButtonDefaults.textButtonColors(contentColor = palette.title,
-                                disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .38f))) { Text("取消") }
+                        GlassAction(onClick = { requestClose(onCancel) }, enabled = !busy, quiet = true,
+                            modifier = Modifier.testTag("detail_trace_cancel")) { Text("取消") }
                         Spacer(Modifier.width(8.dp))
-                        TextButton(onClick = onSave, enabled = saveEnabled,
-                            modifier = Modifier.heightIn(min = 48.dp).testTag("detail_trace_save"),
-                            colors = ButtonDefaults.textButtonColors(contentColor = primary,
-                                disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = .38f))) {
+                        GlassAction(onClick = onSave, enabled = saveEnabled,
+                            modifier = Modifier.testTag("detail_trace_save")) {
                             Text(if (busy) "保存中…" else if (adding) "添加" else "保存")
                         }
                     }
@@ -160,11 +156,11 @@ internal fun AnimeTraceEditor(
                 }
             },
             confirmButton = {
-                TextButton(enabled = !busy, onClick = {
+                GlassAction(enabled = !busy, destructive = true, onClick = {
                     showDiscardConfirmation = false
                     if (!busy) onCancel()
                 }, modifier = Modifier.testTag("detail_trace_discard_confirm")) {
-                    Text("放弃修改", color = MaterialTheme.colorScheme.error)
+                    Text("放弃修改")
                 }
             }
         )
@@ -178,10 +174,11 @@ internal fun DetailDeleteConfirmation(subject: String, tagPrefix: String, busy: 
     OtakuNeutralAlertDialog(onDismissRequest = { if (!busy) onCancel() },
         title = { Text("确认删除${subject}？") },
         text = { Text("确定要删除该${subject}吗？\n删除后将不会在正常列表中显示。") },
-        dismissButton = { TextButton(enabled = !busy, onClick = onCancel, modifier = Modifier.testTag("${tagPrefix}_cancel")) {
-            Text("取消", color = if (busy) MaterialTheme.colorScheme.onSurface.copy(alpha = .38f) else otakuDialogPalette().title)
+        dismissButton = { GlassAction(enabled = !busy, quiet = true, onClick = onCancel, modifier = Modifier.testTag("${tagPrefix}_cancel")) {
+            Text("取消")
         } },
-        confirmButton = { TextButton(enabled = !busy && canConfirm, onClick = onConfirm, modifier = Modifier.testTag("${tagPrefix}_confirm")) {
-            Text(if (busy) "删除中…" else "确认删除", color = MaterialTheme.colorScheme.error)
+        confirmButton = { GlassAction(enabled = !busy && canConfirm, destructive = true,
+            onClick = onConfirm, modifier = Modifier.testTag("${tagPrefix}_confirm")) {
+            Text(if (busy) "删除中…" else "确认删除")
         } })
 }

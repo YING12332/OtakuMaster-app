@@ -19,3 +19,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Retrofit 在运行时读取接口注解，Gson 按服务器的 JSON 字段名反序列化版本信息。
+-keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*
+-keep interface com.example.otakumaster.data.network.api.** { *; }
+-keep class com.example.otakumaster.data.network.model.** { *; }

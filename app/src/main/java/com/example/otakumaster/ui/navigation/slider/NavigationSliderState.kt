@@ -3,6 +3,7 @@ package com.example.otakumaster.ui.navigation.slider
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -10,6 +11,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.example.otakumaster.ui.glass.LocalAnimations
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -146,6 +148,7 @@ class OtakuNavigationSliderState internal constructor(
      * 可以用于保持速度连续性。
      */
     private var animationVelocity = 0f
+    internal var animationsEnabled = true
 
     // ========================================================
     // 手势会话管理（F2.2）
@@ -424,8 +427,8 @@ class OtakuNavigationSliderState internal constructor(
         animationVelocity = initialVelocity
 
         // 当前已经处于目标位置时，不重复执行无意义的动画。
-        if (abs(positionFraction - destinationFraction) < 0.0001f &&
-            abs(initialVelocity) < 0.0001f
+        if (!animationsEnabled || (abs(positionFraction - destinationFraction) < 0.0001f &&
+            abs(initialVelocity) < 0.0001f)
         ) {
             positionFraction = destinationFraction
             animationVelocity = 0f
@@ -574,10 +577,13 @@ fun rememberOtakuNavigationSliderState(
 ): OtakuNavigationSliderState {
     require(itemCount >= 1)
     require(initialSelectedIndex in 0 until itemCount)
-    return remember(itemCount) {
+    val state = remember(itemCount) {
         OtakuNavigationSliderState(
             initialSelectedIndex = initialSelectedIndex,
             itemCount = itemCount
         )
     }
+    val enabled = LocalAnimations.current
+    SideEffect { state.animationsEnabled = enabled }
+    return state
 }

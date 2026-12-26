@@ -2,6 +2,7 @@ package com.example.otakumaster.data.db.dao
 
 import androidx.room.Dao
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import com.example.otakumaster.data.db.entities.PersonalizationSettingEntity
 import kotlinx.coroutines.flow.Flow
@@ -25,4 +26,10 @@ interface PersonalizationSettingDao {
 
     @Query("DELETE FROM personalization_settings WHERE `key` = :key")
     suspend fun remove(key: String)
+
+    @Transaction
+    suspend fun saveWallpaper(settings: List<PersonalizationSettingEntity>, removeKey: String?) {
+        upsertAll(settings)
+        if (removeKey != null) remove(removeKey)
+    }
 }

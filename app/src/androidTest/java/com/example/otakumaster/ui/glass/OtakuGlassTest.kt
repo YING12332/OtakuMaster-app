@@ -1,5 +1,11 @@
 package com.example.otakumaster.ui.glass
 
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
+import android.view.PixelCopy
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -8,11 +14,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.otakumaster.ui.theme.OtakuMasterTheme
@@ -20,13 +28,38 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 @RunWith(AndroidJUnit4::class)
 class OtakuGlassTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    // 直接读取窗口已提交的硬件帧。避免冷启动时 captureToImage 强制重绘静态图层超时。
+    private fun pixels(tag: String): PixelMap {
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.runOnUiThread { compose.activity.hasWindowFocus() }
+        }
+        val bounds = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow
+        val rect = Rect(bounds.left.roundToInt(), bounds.top.roundToInt(),
+            bounds.right.roundToInt(), bounds.bottom.roundToInt())
+        val bitmap = Bitmap.createBitmap(rect.width(), rect.height(), Bitmap.Config.ARGB_8888)
+        val result = CompletableFuture<Int>()
+        compose.runOnIdle {
+            val window = compose.activity.window
+            window.decorView.postOnAnimation {
+                window.decorView.postOnAnimation {
+                    PixelCopy.request(window, rect, bitmap, { result.complete(it) }, Handler(Looper.getMainLooper()))
+                }
+            }
+        }
+        assertEquals(PixelCopy.SUCCESS, result.get(5, TimeUnit.SECONDS))
+        return bitmap.asImageBitmap().toPixelMap()
+    }
 
     private fun center(tag: String): Color {
-        val pixels = compose.onNodeWithTag(tag).captureToImage().toPixelMap()
+        val pixels = pixels(tag)
         return pixels[pixels.width / 2, pixels.height / 2]
     }
 
@@ -107,7 +140,7 @@ class OtakuGlassTest {
                 }
             }
         }
-        val pixels = compose.onNodeWithTag("split").captureToImage().toPixelMap()
+        val pixels = pixels("split")
         val left = pixels[pixels.width / 4, pixels.height / 2]
         val middle = pixels[pixels.width / 2, pixels.height / 2]
         val right = pixels[pixels.width * 3 / 4, pixels.height / 2]

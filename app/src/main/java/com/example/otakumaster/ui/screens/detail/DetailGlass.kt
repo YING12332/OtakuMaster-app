@@ -73,7 +73,11 @@ internal fun DetailScene(id: String, series: Boolean, content: @Composable () ->
                     style = Stroke(if (index == 0) 2.dp.toPx() else 1.dp.toPx()))
             }
         }
-    }) { CompositionLocalProvider(LocalDetailColors provides colors, content = content) }
+    }) {
+        CompositionLocalProvider(LocalDetailColors provides colors) {
+            com.example.otakumaster.ui.glass.PageContent(content)
+        }
+    }
 }
 
 internal val detailGlass: Boolean
@@ -111,7 +115,7 @@ internal fun Modifier.detailStickyBackground(): Modifier {
 @Composable
 internal fun TimelineGlass(content: @Composable BoxWithConstraintsScope.() -> Unit) {
     val colors = LocalDetailColors.current
-    if (colors == null || !detailGlass) {
+    if (colors == null || LocalGlassQuality.current == GlassQuality.Off) {
         BoxWithConstraints(Modifier.fillMaxSize(), content = content)
         return
     }

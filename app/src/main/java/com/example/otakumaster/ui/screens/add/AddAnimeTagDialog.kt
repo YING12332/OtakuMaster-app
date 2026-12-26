@@ -1,5 +1,7 @@
 package com.example.otakumaster.ui.screens.add
 
+import com.example.otakumaster.ui.glass.*
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -183,7 +185,6 @@ private fun TagSelectedArea(draft: List<String>, modifier: Modifier, onRemove: (
 @Composable
 private fun TagCandidateArea(query: String, results: TagSearchResults?, failed: Boolean, draft: List<String>,
     modifier: Modifier, onRetry: () -> Unit, onToggle: (String) -> Unit) {
-    val scheme = MaterialTheme.colorScheme
     val palette = otakuDialogPalette()
     Column(modifier) {
         Text(if (query.isEmpty()) "可选标签" else "搜索结果", style = MaterialTheme.typography.titleSmall)
@@ -199,11 +200,10 @@ private fun TagCandidateArea(query: String, results: TagSearchResults?, failed: 
                     results.names.forEach { tag ->
                         // 选中不增加图标、不改字体/边距；仅颜色和 selected 语义变化。
                         CompositionLocalProvider(LocalRippleConfiguration provides null) {
-                            FilterChip(selected = tag in draft, onClick = { onToggle(tag) },
+                            FilterChip(shape = androidx.compose.foundation.shape.CircleShape, selected = tag in draft, onClick = { onToggle(tag) },
                                 label = { Text(tag, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 modifier = Modifier.testTag("add_preset_$tag"),
-                                colors = FilterChipDefaults.filterChipColors(containerColor = palette.container, labelColor = palette.title,
-                                    selectedContainerColor = scheme.primary, selectedLabelColor = scheme.onPrimary))
+                                colors = tagChipColors(tag))
                         }
                     }
                 }

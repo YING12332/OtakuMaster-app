@@ -20,6 +20,9 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import com.example.otakumaster.ui.glass.LocalAnimations
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -32,6 +35,7 @@ import com.example.otakumaster.ui.glass.LocalGlassQuality
 import com.example.otakumaster.ui.glass.glassFinish
 import com.example.otakumaster.ui.glass.glassMaterial
 import com.example.otakumaster.ui.screens.home.layout.LocalHomeWallpaperSource
+import com.example.otakumaster.ui.screens.home.layout.LocalHasHomeWallpaper
 import com.example.otakumaster.core.search.SearchRange
 import com.example.otakumaster.ui.components.cover.OtakuAnimeCover
 import com.example.otakumaster.ui.components.cover.OtakuCoverFormat
@@ -64,118 +68,137 @@ internal fun HomeTextCard(
     expanded: Boolean = false,
     onSeriesDetail: (() -> Unit)? = null
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
+    val interactionSource = remember(stableKey, isSeries) { MutableInteractionSource() }
     val glass = LocalHomeGlassCards.current
     val scheme = MaterialTheme.colorScheme
     val radius = if (glass) 22.dp else 15.dp
     val shape = RoundedCornerShape(radius)
-    val wallpaper = if (glass) LocalHomeWallpaperSource.current else null
+    val wallpaper = if (glass && LocalHasHomeWallpaper.current) LocalHomeWallpaperSource.current else null
     val material = glassMaterial(GlassStyle.Regular, LocalGlassQuality.current)
     // 纯色背景保留轻量高光。选图后，各卡片从同一张固定壁纸采样，不采样列表自身。
     val finish = if (glass) {
         val pressed by interactionSource.collectIsPressedAsState()
-        val scale = animateFloatAsState(if (pressed) .974f else 1f, label = "homeCardPress")
+        val scale = animateFloatAsState(if (pressed && LocalAnimations.current) .974f else 1f, label = "homeCardPress")
         val rim = remember(scheme) {
             Brush.linearGradient(listOf(Color.White.copy(alpha = .58f),
                 scheme.outlineVariant.copy(alpha = .3f), scheme.primary.copy(alpha = .16f)))
         }
         val motion = Modifier.graphicsLayer { scaleX = scale.value; scaleY = scale.value }
-        if (wallpaper != null) motion.glassFinish(wallpaper, GlassStyle.Regular, shape)
+        if (wallpaper != null) motion
         else motion.border(material.highlightWidth, rim, shape)
     } else Modifier.shadow(1.dp, shape, clip = false)
-    ElevatedCard(
-        shape = shape,
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = when {
-                !glass -> scheme.surface
-                wallpaper != null -> scheme.surface.copy(alpha = .36f)
-                else -> scheme.surface.copy(alpha = (.66f + material.tint.alpha / 3f).coerceAtMost(1f))
-            },
-            contentColor = scheme.onSurface
-        ),
-        modifier = Modifier.fillMaxWidth().then(finish)
-            .then(if (expanded) Modifier.border(1.5.dp, scheme.primary, shape) else Modifier)
-            .testTag("home_item_${if (isSeries) "series" else "anime"}_$stableKey")
-            // 原方案：.clickable { onClick() }；保留 combinedClickable 以支持长按复制。
-            .combinedClickable(
-                interactionSource = interactionSource,
-                indication = null,
-                enabled = enabled,
-                onLongClick = { if (title.isNotBlank()) copyTextToClipboard(context, title) },
-                onClick = onClick
-            )
-    ) {
-        if (displayMode == HomeLibraryDisplayMode.List) {
-            // G-R1：垂直列表每行一项，左侧 3:4 封面，右侧两行标题及状态；极窄时缩小装饰封面。
-            // OTK-10：右侧标题改为最多三行，状态/集数同行，标签独立单行。
-            // OTK-10 R5：缩小封面与卡片纵向内边距，提升列表信息密度。
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val coverWidth = minOf(48.dp, maxWidth * .30f)
-                Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    OtakuAnimeCover(title = title, stableKey = stableKey,
-                        format = OtakuCoverFormat.Portrait,
-                        coverType = if (isSeries) OtakuCoverType.Series else OtakuCoverType.Anime,
-                        modifier = Modifier.width(coverWidth), shape = RoundedCornerShape(if (glass) 14.dp else 10.dp))
-                    HomeCardInformation(title, sub, isSeries, Modifier.weight(1f), compact = true, highlights = highlights, episode = episode, tags = tags, seriesInfo = seriesInfo)
-                    if (onSeriesDetail != null) HomeSeriesCardActions(expanded, enabled, onSeriesDetail)
-                }
-            }
-        } else {
-        // 顶部封面：统一 16:9 比例，使用作品 ID 保持渐变配色稳定。
-        // 首字符由公共组件提取；不依赖网络图片，也不修改原始名称。
-        Box(Modifier.fillMaxWidth()) {
-            OtakuAnimeCover(
-                title = title,
-                stableKey = stableKey,
-                format = OtakuCoverFormat.Landscape,
-                coverType = if (isSeries)
-                    OtakuCoverType.Series
-                else
-                    OtakuCoverType.Anime,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(
-                    topStart = radius,
-                    topEnd = radius,
-                    bottomStart = 0.dp,
-                    bottomEnd = 0.dp
-                ),
-                // OTK-11 R1：存在独立系列详情按钮时，
-                // 隐藏封面自带的系列角标，避免图标重复及错位。
-                showSeriesIndicator = onSeriesDetail == null
-            )
-
-            if (onSeriesDetail != null) {
-                Box(Modifier.matchParentSize()) {
-                    Box(Modifier.align(Alignment.TopEnd)) {
-                        HomeSeriesCardActions(
-                            expanded = expanded,
-                            enabled = enabled,
-                            onDetail = onSeriesDetail,
-                            // OTK-11 R1：网格封面仅保留系列详情图标。
-                            showArrow = false
-                        )
+    // 随机弹窗提供固定卡槽，最小高度也要传给可点击的卡片。普通列表仍按内容测量。
+    Box(Modifier.fillMaxWidth().then(finish), propagateMinConstraints = true) {
+        if (wallpaper != null) {
+            val moving = LocalCardMotion.current
+            // 只替换动态帧的背景绘制。封面、文字、尺寸和手势无需重组，停止后恢复用户的玻璃参数。
+            Box(Modifier.matchParentSize().drawWithContent {
+                if (moving?.value == true) {
+                    val corner = CornerRadius(radius.toPx())
+                    drawRoundRect(material.tint.copy(alpha = (material.tint.alpha + .14f).coerceAtMost(1f)),
+                        cornerRadius = corner)
+                    if (material.highlightWidth.value > 0f) drawRoundRect(
+                        Color.White.copy(alpha = .46f * material.highlightAlpha.coerceIn(0f, 1f)),
+                        cornerRadius = corner,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(material.highlightWidth.toPx()))
+                } else drawContent()
+            }.glassFinish(wallpaper, GlassStyle.Regular, shape))
+        }
+        ElevatedCard(
+            shape = shape,
+            elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
+            colors = CardDefaults.elevatedCardColors(
+                containerColor = when {
+                    !glass -> scheme.surface
+                    wallpaper != null -> scheme.surface.copy(alpha = .36f)
+                    else -> scheme.surface.copy(alpha = (.66f + material.tint.alpha / 3f).coerceAtMost(1f))
+                },
+                contentColor = scheme.onSurface
+            ),
+            modifier = Modifier.fillMaxWidth()
+                .then(if (expanded) Modifier.border(1.5.dp, scheme.primary, shape) else Modifier)
+                .testTag("home_item_${if (isSeries) "series" else "anime"}_$stableKey")
+                // 原方案：.clickable { onClick() }；保留 combinedClickable 以支持长按复制。
+                .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    enabled = enabled,
+                    onLongClick = { if (title.isNotBlank()) copyTextToClipboard(context, title) },
+                    onClick = onClick
+                )
+        ) {
+            if (displayMode == HomeLibraryDisplayMode.List) {
+                // G-R1：垂直列表每行一项，左侧 3:4 封面，右侧两行标题及状态；极窄时缩小装饰封面。
+                // OTK-10：右侧标题改为最多三行，状态/集数同行，标签独立单行。
+                // OTK-10 R5：缩小封面与卡片纵向内边距，提升列表信息密度。
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val coverWidth = minOf(48.dp, maxWidth * .30f)
+                    Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        OtakuAnimeCover(title = title, stableKey = stableKey, animateColors = false,
+                            format = OtakuCoverFormat.Portrait,
+                            coverType = if (isSeries) OtakuCoverType.Series else OtakuCoverType.Anime,
+                            modifier = Modifier.width(coverWidth), shape = RoundedCornerShape(if (glass) 14.dp else 10.dp))
+                        HomeCardInformation(title, sub, isSeries, Modifier.weight(1f), compact = true, highlights = highlights, episode = episode, tags = tags, seriesInfo = seriesInfo)
+                        if (onSeriesDetail != null) HomeSeriesCardActions(expanded, enabled, onSeriesDetail)
                     }
                 }
+            } else {
+                // 顶部封面：统一 16:9 比例，使用作品 ID 保持渐变配色稳定。
+                // 首字符由公共组件提取；不依赖网络图片，也不修改原始名称。
+                Box(Modifier.fillMaxWidth()) {
+                    OtakuAnimeCover(
+                        title = title,
+                        stableKey = stableKey,
+                        animateColors = false,
+                        format = OtakuCoverFormat.Landscape,
+                        coverType = if (isSeries)
+                            OtakuCoverType.Series
+                        else
+                            OtakuCoverType.Anime,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(
+                            topStart = radius,
+                            topEnd = radius,
+                            bottomStart = 0.dp,
+                            bottomEnd = 0.dp
+                        ),
+                        // OTK-11 R1：存在独立系列详情按钮时，
+                        // 隐藏封面自带的系列角标，避免图标重复及错位。
+                        showSeriesIndicator = onSeriesDetail == null
+                    )
+
+                    if (onSeriesDetail != null) {
+                        Box(Modifier.matchParentSize()) {
+                            Box(Modifier.align(Alignment.TopEnd)) {
+                                HomeSeriesCardActions(
+                                    expanded = expanded,
+                                    enabled = enabled,
+                                    onDetail = onSeriesDetail,
+                                    // OTK-11 R1：网格封面仅保留系列详情图标。
+                                    showArrow = false
+                                )
+                            }
+                        }
+                    }
+                }
+
+                HomeCardInformation(
+                    title = title,
+                    sub = sub,
+                    isSeries = isSeries,
+                    modifier = Modifier.fillMaxWidth().then(if (glass) Modifier.background(
+                        Brush.verticalGradient(listOf(scheme.surfaceContainerLow.copy(alpha = .24f), scheme.surface.copy(alpha = .36f)))
+                    ) else Modifier),
+                    highlights = highlights,
+                    episode = episode,
+                    tags = tags,
+                    seriesInfo = seriesInfo,
+                    // OTK-11 R1：将展开状态传递到底部系列信息行。
+                    seriesExpanded = if (onSeriesDetail != null) expanded else null
+                )
             }
         }
-
-        HomeCardInformation(
-            title = title,
-            sub = sub,
-            isSeries = isSeries,
-            modifier = Modifier.fillMaxWidth().then(if (glass) Modifier.background(
-                Brush.verticalGradient(listOf(scheme.surfaceContainerLow.copy(alpha = .24f), scheme.surface.copy(alpha = .36f)))
-            ) else Modifier),
-            highlights = highlights,
-            episode = episode,
-            tags = tags,
-            seriesInfo = seriesInfo,
-            // OTK-11 R1：将展开状态传递到底部系列信息行。
-            seriesExpanded = if (onSeriesDetail != null) expanded else null
-        )
-    }
     }
 }
 

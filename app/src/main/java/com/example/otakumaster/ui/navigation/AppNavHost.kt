@@ -1,11 +1,10 @@
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.otakumaster.core.GlassLocation
 import com.example.otakumaster.ui.glass.GlassScope
-import com.example.otakumaster.ui.screens.settings.asHomeWallpaper
+import com.example.otakumaster.ui.glass.GlassPage
+import com.example.otakumaster.ui.glass.LocalAnimations
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -21,6 +20,9 @@ import com.example.otakumaster.ui.navigation.otakuPopEnterTransition
 import com.example.otakumaster.ui.navigation.otakuPopExitTransition
 import com.example.otakumaster.ui.screens.middle.MiddlePageScreen
 import com.example.otakumaster.ui.screens.home.HomeScreen
+import com.example.otakumaster.ui.screens.home.layout.HomeWallpaperHost
+import com.example.otakumaster.ui.screens.settings.asHomeWallpaper
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.otakumaster.ui.screens.home.HomeSortFilterScreen
 import com.example.otakumaster.ui.screens.profile.ProfileScreen
 import com.example.otakumaster.ui.screens.settings.AppearanceViewModel
@@ -37,9 +39,13 @@ fun AppNavHost(
     navController: NavHostController,
     settings: AppearanceViewModel,
     verticalTabs: Boolean,
+    checkingVersion: Boolean,
+    onCheckVersion: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val motion = rememberUpdatedState(OtakuNavigationMotionConfig(verticalTabs = verticalTabs))
+    val checking = rememberUpdatedState(checkingVersion)
+    val checkVersion = rememberUpdatedState(onCheckVersion)
+    val motion = rememberUpdatedState(OtakuNavigationMotionConfig(enabled = LocalAnimations.current, verticalTabs = verticalTabs))
     NavHost(
         navController = navController,
         startDestination = AppRoute.Home.route,
@@ -55,25 +61,27 @@ fun AppNavHost(
     ) {
         // 一级页面的导航占位由 OtakuNavigationScaffold 统一提供。
         composable(AppRoute.Home.route) { homeEntry ->
-            val background by settings.wallpaper.collectAsStateWithLifecycle()
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-            ) {
+            val wallpaper = settings.wallpaper.collectAsStateWithLifecycle().value
+            HomeWallpaperHost(wallpaper.asHomeWallpaper(), wallpaper.blurCache) {
                 HomeScreen(
                     navController = navController,
-                    homeEntry = homeEntry,
-                    wallpaper = background.asHomeWallpaper()
+                    homeEntry = homeEntry
                 )
             }
         }
 
-        composable(AppRoute.MiddlePage.route) {
+        composable(AppRoute.MiddlePage.route) { entry ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()
             ) {
-                MiddlePageScreen()
+                GlassPage(GlassLocation.Plan) {
+                    MiddlePageScreen { id ->
+                        if (navController.currentBackStackEntry == entry) {
+                            navController.navigate(AppRoute.AnimeDetail.create(id)) { launchSingleTop = true }
+                        }
+                    }
+                }
             }
         }
 
@@ -82,8 +90,8 @@ fun AppNavHost(
                 modifier = Modifier
                     .fillMaxSize()
             ) {
-                GlassScope(GlassLocation.Profile) {
-                    ProfileScreen(onSettings = {
+                GlassPage(GlassLocation.Profile) {
+                    ProfileScreen(settings, onSettings = {
                         navController.navigate(AppRoute.Settings.route) { launchSingleTop = true }
                     })
                 }
@@ -91,26 +99,30 @@ fun AppNavHost(
         }
 
         composable(AppRoute.Settings.route) { entry ->
-            SettingsScreen(settings) {
-                if (navController.currentBackStackEntry == entry) navController.popBackStack()
+            GlassPage(GlassLocation.Profile) {
+                SettingsScreen(settings, checking.value, checkVersion.value) {
+                    if (navController.currentBackStackEntry == entry) navController.popBackStack()
+                }
             }
         }
 
         composable(AppRoute.HomeSortFilter.route) { filterEntry ->
-            HomeSortFilterScreen(navController, filterEntry)
+            GlassPage(GlassLocation.Filters) { HomeSortFilterScreen(navController, filterEntry) }
         }
 
         composable(AppRoute.AddAnime.route) {
-            AddAnimeScreen(navController=navController)
+            GlassPage(GlassLocation.Forms) { AddAnimeScreen(navController) }
         }
         composable(
             route = AppRoute.EditAnime.route,
             arguments = listOf(navArgument("animeId") { type = NavType.StringType })
         ) { entry ->
-            EditAnimeScreen(navController, requireNotNull(entry.arguments?.getString("animeId")))
+            GlassPage(GlassLocation.Forms) {
+                EditAnimeScreen(navController, requireNotNull(entry.arguments?.getString("animeId")))
+            }
         }
         composable(AppRoute.AddSeries.route) {
-            AddSeriesScreen(navController=navController)
+            GlassPage(GlassLocation.Forms) { AddSeriesScreen(navController) }
         }
         composable(
             route = AppRoute.SeriesDetail.route,

@@ -18,8 +18,8 @@ android {
         applicationId = "com.example.otakumaster"
         minSdk = 33
         targetSdk = 37
-        versionCode = 30100
-        versionName = "3.1.0"
+        versionCode = 30200
+        versionName = "3.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -41,19 +41,36 @@ android {
         }
 
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
         }
+
+        // 本地验收使用与旧包相同的签名和应用 ID，运行时关闭调试器及预览工具。
+        val optimized = create("optimized") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
+        create("optimizedPreview") {
+            initWith(optimized)
+            applicationIdSuffix = ".instrumented"
+            matchingFallbacks += "release"
+        }
     }
+    sourceSets.getByName("optimizedPreview").setRoot("src/instrumented")
+    // 历史 Room 结构仅打入测试 APK，供升级验收使用。
+    sourceSets.getByName("androidTest").assets.srcDir("schemas")
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     packaging {
         resources {
@@ -64,6 +81,12 @@ android {
 
 // AGP 9 默认仅为 testBuildType 启用单元测试。保留原有 debug/release 测试入口。
 androidComponents {
+    onVariants { variant ->
+        // 调试和自动化包保留完整代码，只压缩传输体积。优化包保留可直接映射的 DEX。
+        if (variant.buildType == "debug" || variant.buildType == "instrumented") {
+            variant.packaging.dex.useLegacyPackaging.set(true)
+        }
+    }
     beforeVariants { variant ->
         variant.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = true
     }

@@ -21,6 +21,8 @@ import com.example.otakumaster.core.ThemeMode
 import com.example.otakumaster.core.GlassLocation
 import com.example.otakumaster.ui.glass.GlassScope
 import com.example.otakumaster.ui.glass.LocalGlassSettings
+import com.example.otakumaster.ui.glass.LocalAnimations
+import com.example.otakumaster.ui.glass.LocalHaptics
 import androidx.compose.runtime.CompositionLocalProvider
 import com.example.otakumaster.ui.screens.settings.AppearanceViewModel
 import androidx.activity.compose.BackHandler
@@ -28,7 +30,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.AlertDialog
+import com.example.otakumaster.ui.theme.OtakuNeutralAlertDialog
+import com.example.otakumaster.ui.glass.GlassAction
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,9 +49,10 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.rememberNavController
 import com.example.otakumaster.core.AppInfo
+import com.example.otakumaster.data.network.model.UpdatePrompt
+import com.example.otakumaster.data.network.model.promptFor
 import com.example.otakumaster.data.network.NetworkModule
 import com.example.otakumaster.data.network.model.VersionCheckResponse
 import com.example.otakumaster.ui.navigation.OtakuNavigationResult
@@ -60,17 +64,18 @@ import com.example.otakumaster.ui.navigation.model.OtakuTopLevelDestination
 import com.example.otakumaster.ui.navigation.slider.rememberOtakuNavigationSliderState
 import com.example.otakumaster.ui.theme.OtakuMasterTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 import android.util.Log
 
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge() // 沉浸式边缘到边缘显示（模板默认），不影响业务逻辑
-        lifecycleScope.launch { (application as OtakuMasterApp).appVersionRepository.initOnAppStart() }
         val settings = ViewModelProvider(this)[AppearanceViewModel::class.java]
         setContent {
             val saved by settings.appearance.collectAsStateWithLifecycle()
@@ -81,12 +86,14 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.Light -> false
             }
             LaunchedEffect(dark) {
-                val bars = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)
-                enableEdgeToEdge(bars, bars)
+                val status = if (dark) SystemBarStyle.dark(0) else SystemBarStyle.light(0, 0)
+                enableEdgeToEdge(statusBarStyle = status)
+                WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = !dark
             }
             val global = appearance.glass.global
             OtakuMasterTheme(darkTheme = dark, glassQuality = global.quality, glassTuning = global.tuning) {
-                CompositionLocalProvider(LocalGlassSettings provides appearance.glass) {
+                CompositionLocalProvider(LocalGlassSettings provides appearance.glass,
+                    LocalAnimations provides appearance.animations, LocalHaptics provides appearance.haptics) {
                     GlassScope(GlassLocation.Navigation) { MainApp(settings) }
                 }
             }
@@ -107,13 +114,9 @@ private fun MainApp(settings: AppearanceViewModel) {
     val app = context.applicationContext as OtakuMasterApp
 
     var versionCheckResult by remember { mutableStateOf<VersionCheckResponse?>(null) }
-    var showOptionalUpdate by remember { mutableStateOf(1) } // 默认 1，避免空表导致逻辑断
-    var lastVersionCode by remember { mutableStateOf(AppInfo.VERSION_CODE) }
-    var showUpdateSuccessDialog by remember { mutableStateOf(false) }
-
-    var versionCheckError by remember { mutableStateOf<String?>(null) }
-
-    var shouldShowUpdateDialog by remember { mutableStateOf(false) }
+    val updateScope = rememberCoroutineScope()
+    var checkingVersion by remember { mutableStateOf(false) }
+    var manualCheck by remember { mutableStateOf(false) }
     var isForceUpdate by remember { mutableStateOf(false) }
     var updateDialogVisible by remember { mutableStateOf(false) }
 
@@ -127,83 +130,62 @@ private fun MainApp(settings: AppearanceViewModel) {
 
     var installLaunchedOnce by remember { mutableStateOf(false) }
 
-    fun computeShouldShowUpdateDialog(
-        currentVersionCode: Int,
-        remote: VersionCheckResponse,
-        showOptionalUpdate: Int
-    ): Pair<Boolean, Boolean> {
-        val needUpdate = currentVersionCode < remote.latestVersionCode
-        val force = currentVersionCode < remote.minSupportedVersionCode
-
-        val shouldShow = when {
-            !needUpdate -> false
-            force -> true
-            showOptionalUpdate == 1 -> true
-            else -> false
+    // 启动只拦截强更。手动检查与进行中的启动查询共用请求，避免两个结果互相覆盖。
+    suspend fun checkVersion(manual: Boolean) {
+        if (manual) manualCheck = true
+        if (checkingVersion) return
+        checkingVersion = true
+        try {
+            val current = AppInfo.VERSION_CODE
+            val remote = withContext(Dispatchers.IO) {
+                NetworkModule.versionApi.checkVersion(
+                    platform = "android", channel = "stable", currentVersionCode = current
+                )
+            }
+            val prompt = remote.promptFor(current, manualCheck)
+            if (prompt != UpdatePrompt.None) {
+                val previous = versionCheckResult
+                if (previous != null && (previous.latestVersionCode != remote.latestVersionCode ||
+                        previous.checksumSha256 != remote.checksumSha256 || previous.downloadUrl != remote.downloadUrl)) {
+                    // 新包不能沿用上一次下载的文件或校验结果。
+                    downloadId = null
+                    downloadedLocalUri = null
+                    verifiedOk = false
+                    verifyError = null
+                    downloadError = null
+                    installLaunchedOnce = false
+                }
+                versionCheckResult = remote
+                isForceUpdate = prompt == UpdatePrompt.Required
+                updateDialogVisible = true
+            } else if (manualCheck) {
+                Toast.makeText(context, "当前已是最新版本", Toast.LENGTH_SHORT).show()
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "版本检查失败", error)
+            if (manualCheck) Toast.makeText(context, "检查失败，请检查网络后重试", Toast.LENGTH_SHORT).show()
+        } finally {
+            checkingVersion = false
+            manualCheck = false
         }
-        return shouldShow to force
     }
 
     LaunchedEffect(Unit) {
-        // 1) 读本地版本表（拿 showOptionalUpdate / lastVersionCode）
-        val local = withContext(Dispatchers.IO) { app.appVersionRepository.get() }
-        if (local != null) {
-            showOptionalUpdate = local.showOptionalUpdate
-            lastVersionCode = local.lastVersionCode
-            // ✅ 更新成功：升级后首次启动
-            if (local.lastVersionCode < local.versionCode) {
-                showUpdateSuccessDialog = true
-            }
-        }
-
-        // 2) 每次启动都请求后端版本接口
-        try {
-            val remote = withContext(Dispatchers.IO) {
-                NetworkModule.versionApi.checkVersion(
-                    platform = "android",
-                    channel = "stable",
-                    currentVersionCode = AppInfo.VERSION_CODE
-                )
-            }
-            versionCheckResult = remote
-
-            val current = AppInfo.VERSION_CODE
-            val (shouldShow, force) = computeShouldShowUpdateDialog(
-                currentVersionCode = current,
-                remote = remote,
-                showOptionalUpdate = showOptionalUpdate
-            )
-
-            isForceUpdate = force
-            shouldShowUpdateDialog = shouldShow
-
-            // ✅ 更新成功弹窗优先
-            updateDialogVisible = shouldShow && !showUpdateSuccessDialog
-
-
-//            Toast.makeText(
-//                context,
-//                "version ok: current=$current latest=${remote.latestVersionCode} min=${remote.minSupportedVersionCode} show=$showOptionalUpdate dialog=$updateDialogVisible",
-//                Toast.LENGTH_LONG
-//            ).show()
-
-        } catch (e: Exception) {
-            updateDialogVisible = false
-            shouldShowUpdateDialog = false
-            isForceUpdate = false
-
-//            Toast.makeText(
-//                context,
-//                "version check failed: ${e.javaClass.simpleName}: ${e.message}",
-//                Toast.LENGTH_LONG
-//            ).show()
-        }
-
-        // 后续步骤我们会基于：
-        // - lastVersionCode < versionCode 先弹“更新成功”
-        // - showOptionalUpdate==0 时跳过非强更
-        // - minSupportedVersionCode 强更拦截 + Back 退出
+        app.appVersionRepository.initOnAppStart()
+        checkVersion(manual = false)
     }
+
+    val onCheckVersion: () -> Unit = {
+        if (isDownloading || (downloadedLocalUri != null && !verifiedOk && verifyError == null)) {
+            // 用户在后台下载期间重新点开，继续显示原任务的进度。
+            updateDialogVisible = true
+        } else if (!manualCheck && !updateDialogVisible) {
+            updateScope.launch { checkVersion(manual = true) }
+        }
+    }
+
     val activity = context as? android.app.Activity
 
     fun exitApp() {
@@ -389,23 +371,10 @@ private fun MainApp(settings: AppearanceViewModel) {
         exitApp()
     }
 
-    /**更新成功弹窗*/
-    /*if (showUpdateSuccessDialog) {
-        AlertDialog(
-            onDismissRequest = { /* 不做返回关闭，仅点确定 */ },
-            title = { Text("更新成功") },
-            text = { Text("已更新到 ${AppInfo.VERSION_NAME}（${AppInfo.VERSION_CODE}）") },
-            confirmButton = {
-                TextButton(onClick = { showUpdateSuccessDialog = false }) {
-                    Text("确定")
-                }
-            }
-        )
-    }*/
     if (updateDialogVisible && versionCheckResult != null) {
         val info = versionCheckResult!!
 
-        AlertDialog(
+        OtakuNeutralAlertDialog(
             onDismissRequest = {
                 // ✅ 强制更新：禁止关闭
                 if (!isForceUpdate) updateDialogVisible = false
@@ -455,10 +424,10 @@ private fun MainApp(settings: AppearanceViewModel) {
                 }
             },
             confirmButton = {
-                TextButton(
+                GlassAction(
                     enabled = !isDownloading,
                     onClick = {
-                        val info = versionCheckResult ?: return@TextButton
+                        val info = versionCheckResult ?: return@GlassAction
 
                         when {
                             verifiedOk -> {
@@ -631,6 +600,7 @@ private fun MainApp(settings: AppearanceViewModel) {
     // 框架为浮动底栏提供列表末尾边距，关闭特效时恢复原来的布局占位。
     OtakuNavigationScaffold(
         navigationState = navigationState,
+        deferTopInset = true,
         onDestinationSelected = { destination ->
             // 以实际路由及当前弹窗状态校验请求，避免失效手势从二级页面切走。
             val result = navigationActions.navigateToTopLevelDestination(
@@ -655,7 +625,7 @@ private fun MainApp(settings: AppearanceViewModel) {
         },
         modifier = Modifier.fillMaxSize(),
         sliderState = sliderState,
-        // 系统安全区域统一由框架消费，不再在 NavHost 或旧底栏重复添加。
+        // 框架避让左右和底部，页面在背景绘制后避让顶部。
         applyWindowInsets = true
     ) { scaffold ->
         GlassScope(null) {
@@ -663,6 +633,8 @@ private fun MainApp(settings: AppearanceViewModel) {
                 navController = navController,
                 settings = settings,
                 verticalTabs = scaffold.isRailNavigation,
+                checkingVersion = manualCheck,
+                onCheckVersion = onCheckVersion,
                 modifier = Modifier.fillMaxSize()
             )
         }

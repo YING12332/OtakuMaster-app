@@ -1,9 +1,9 @@
 package com.example.otakumaster.core
 
-object AppInfo {
-    const val VERSION_CODE = 30100
-    // 当前应用的版本号（整数，用于内部逻辑、未来版本判断）
+import com.example.otakumaster.BuildConfig
 
-    const val VERSION_NAME = "3.1.0"
-    // 当前应用的版本名（字符串，用于展示）
+/** 关于页、版本检查和启动记录共用当前构建的版本信息。 */
+object AppInfo {
+    val VERSION_CODE: Int = BuildConfig.VERSION_CODE
+    val VERSION_NAME: String = BuildConfig.VERSION_NAME
 }

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.otakumaster.ui.theme.OtakuMasterTheme
+import com.example.otakumaster.core.GlassQuality
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -92,9 +93,10 @@ class AnimeTagDialogUiTest {
         compose.onNodeWithText("保留 ×").assertExists()
         compose.runOnIdle { assertEquals(2, calls.get()) }
     }
-    @Test fun sharedSurfaceUsesNeutralPixelsInBothThemesEvenWithInheritedTonalElevation() {
+    @Test fun dialogUsesNeutralFallbackAndGlassFollowsBothThemesEvenWithInheritedElevation() {
         val dark = mutableStateOf(false)
-        compose.setContent { OtakuMasterTheme(darkTheme = dark.value) {
+        val quality = mutableStateOf(GlassQuality.Off)
+        compose.setContent { OtakuMasterTheme(darkTheme = dark.value, glassQuality = quality.value) {
             CompositionLocalProvider(LocalAbsoluteTonalElevation provides 12.dp) {
                 AddFormDialog("测试", "neutral_dialog", {}, {}) {
                     Box(Modifier.fillMaxSize().testTag("neutral_sample"))
@@ -108,5 +110,11 @@ class AnimeTagDialogUiTest {
         assertEquals(Color.White.toArgb(), sample())
         compose.runOnIdle { dark.value = true }
         assertEquals(Color(0xFF242424).toArgb(), sample())
+        compose.runOnIdle { quality.value = GlassQuality.Standard }
+        val darkGlass = sample()
+        compose.runOnIdle { dark.value = false }
+        val lightGlass = sample()
+        assertTrue(android.graphics.Color.luminance(darkGlass) < .2f)
+        assertTrue(android.graphics.Color.luminance(lightGlass) > .7f)
     }
 }
