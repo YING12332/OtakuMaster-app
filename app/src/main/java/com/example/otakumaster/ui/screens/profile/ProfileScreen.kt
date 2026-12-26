@@ -1,6 +1,11 @@
 package com.example.otakumaster.ui.screens.profile
 
 import android.app.Activity
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.compose.runtime.DisposableEffect
+import kotlinx.coroutines.CancellationException
 import android.content.Context
 import android.content.Intent
 import android.util.Log
@@ -68,20 +73,43 @@ fun ProfileScreen(settings: AppearanceViewModel, onSettings: () -> Unit) {
     val scope = rememberCoroutineScope()
 
     var importPreview by remember { mutableStateOf<BackupRepository.ImportPreview?>(null) }
-    var showImportDialog by remember { mutableStateOf(false) }
+    var preparing by remember { mutableStateOf(false) }
     var isImporting by remember { mutableStateOf(false) }
 
-    if (showImportDialog && importPreview != null) {
-        val p = importPreview!!
+    fun preview(uri: Uri?) {
+        if (preparing || isImporting || importPreview != null) return
+        preparing = true
+        scope.launch {
+            try {
+                importPreview = if (uri == null) BackupRepository.prepareLatestImportPreview(context)
+                    else BackupRepository.prepareSelectedImportPreview(context, uri)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (e: Exception) {
+                Log.e(TAG, "读取存档失败", e)
+                val message = (e as? com.example.otakumaster.data.backup.BackupException)?.userMessage
+                    ?: "无法读取存档，请选择完整的 .otaku_backup 文件"
+                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            } finally {
+                preparing = false
+            }
+        }
+    }
+    val picker = rememberLauncherForActivityResult(OpenDocument()) { uri -> uri?.let { preview(it) } }
+    importPreview?.let { p ->
+        DisposableEffect(p) {
+            onDispose { BackupRepository.discardPreview(p) }
+        }
 
         OtakuNeutralAlertDialog(
-            onDismissRequest = { if (!isImporting) showImportDialog = false },
-            title = { Text("最近存档：\n ${TimeUtils.formatDate(p.createdAt.timestamp)}") },
+            onDismissRequest = { if (!isImporting) importPreview = null },
+            title = { Text("确认导入存档\n ${TimeUtils.formatDate(p.createdAt.timestamp)}") },
             text = {
                 Column {
-                    Text("导入将覆盖当前本地存档，未导出的更改会丢失。", color = MaterialTheme.colorScheme.error,
+                    Text("导入会覆盖新版当前数据，不会修改旧版。请先备份需要保留的数据。", color = MaterialTheme.colorScheme.error,
                         fontWeight = FontWeight.Bold)
-                    Text("备份文件：${p.backupFile.name}")
+                    Text("来源版本  ${p.sourceVersion}")
+                    if (!p.temporary) Text("备份文件  ${p.backupFile.name}")
                     Text("\n文件对比（存档 / 本地）：")
                     Text("番剧：${p.backupStatistics.animeCount} / ${p.localStatistics.animeCount}")
                     Text("系列：${p.backupStatistics.seriesCount} / ${p.localStatistics.seriesCount}")
@@ -96,13 +124,13 @@ fun ProfileScreen(settings: AppearanceViewModel, onSettings: () -> Unit) {
                         scope.launch {
                             isImporting = true
                             try {
-                                val result = BackupRepository.importLatestBackup(context)
+                                BackupRepository.importBackup(context, p)
                                 Toast.makeText(
                                     context,
                                     "导入完成，正在返回首页…",
                                     Toast.LENGTH_LONG
                                 ).show()
-                                showImportDialog = false
+                                importPreview = null
                                 softRestartToMain(context)
                             } catch (e: com.example.otakumaster.data.backup.BackupException) {
                                 Toast.makeText(context, e.userMessage, Toast.LENGTH_LONG).show()
@@ -125,7 +153,7 @@ fun ProfileScreen(settings: AppearanceViewModel, onSettings: () -> Unit) {
             dismissButton = {
                 GlassAction(
                     quiet = true, enabled = !isImporting,
-                    onClick = { showImportDialog = false }
+                    onClick = { importPreview = null }
                 ) {
                     Text("取消")
                 }
@@ -198,22 +226,13 @@ fun ProfileScreen(settings: AppearanceViewModel, onSettings: () -> Unit) {
                     }
                 }
                 HorizontalDivider(Modifier.padding(start = 64.dp), color = colors.outlineVariant)
-                ProfileAction(Icons.Outlined.FileDownload, "导入最近存档（测试）") {
-                    scope.launch {
-                        try {
-                            importPreview = BackupRepository.prepareLatestImportPreview(context)
-                            showImportDialog = true
-                        } catch (e: com.example.otakumaster.data.backup.BackupException) {
-                            Toast.makeText(context, e.userMessage, Toast.LENGTH_LONG).show()
-                        } catch (e: Throwable) {
-                            Log.e(TAG, "读取存档发生程序错误", e)
-                            Toast.makeText(
-                                context,
-                                "读取存档错误",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-                    }
+                ProfileAction(Icons.Outlined.FileDownload, "导入最近存档", "读取本应用最近导出的备份") {
+                    preview(null)
+                }
+                HorizontalDivider(Modifier.padding(start = 64.dp), color = colors.outlineVariant)
+                ProfileAction(Icons.Outlined.FolderOpen, "从文件导入",
+                    if (preparing) "正在校验存档…" else "迁移旧版数据，请先将 .otaku_backup 文件复制到下载目录") {
+                    if (!preparing && !isImporting) picker.launch(arrayOf("*/*"))
                 }
             }
         }

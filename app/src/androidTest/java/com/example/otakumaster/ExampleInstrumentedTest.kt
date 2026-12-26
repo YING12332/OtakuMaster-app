@@ -17,7 +17,7 @@ class ExampleInstrumentedTest {
         // 测试目标必须是专用构建类型，防止误将正式应用作为测试目标。
         assertEquals(
             "自动化测试必须使用独立的 instrumented 构建类型",
-            "com.example.otakumaster.instrumented",
+            "com.ying.otakumaster.instrumented",
             appContext.packageName
         )
     }

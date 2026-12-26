@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteDatabase
+import android.net.Uri
 import android.os.Build
 import android.system.Os
 import android.util.Log
@@ -170,7 +171,10 @@ object BackupRepository {
         val backupId: String,
         val createdAt: BackupCreatedAt,
         val backupStatistics: BackupStatistics,
-        val localStatistics: BackupStatistics
+        val localStatistics: BackupStatistics,
+        val sourceVersion: String,
+        val databaseHash: String,
+        internal val temporary: Boolean
     )
 
     /**
@@ -185,28 +189,75 @@ object BackupRepository {
     /**
      * 读取“最近的本地备份”的预览数据（不修改本地数据库）。
      */
-    suspend fun prepareLatestImportPreview(context: Context): ImportPreview = backupOperationMutex.withLock {
-        withContext(Dispatchers.IO) {
-        val appContext = context.applicationContext
+    suspend fun prepareLatestImportPreview(context: Context): ImportPreview = preparePreview(context, null)
 
-        val backupFile = BackupPaths.findLatestBackupFile(appContext)
-            ?: throw BackupNotFoundException("未找到本地备份文件（请先导出备份）")
+    suspend fun prepareSelectedImportPreview(context: Context, uri: Uri): ImportPreview =
+        preparePreview(context, uri)
 
+    fun discardPreview(preview: ImportPreview?) {
+        if (preview?.temporary == true) preview.backupFile.delete()
+    }
+
+    private suspend fun preparePreview(context: Context, uri: Uri?): ImportPreview = backupOperationMutex.withLock {
+        var staged: File? = null
+        try {
+            withContext(Dispatchers.IO) {
+                val appContext = context.applicationContext
+
+                val backupFile = if (uri == null) {
+                    BackupPaths.findLatestBackupFile(appContext)
+                        ?: throw BackupNotFoundException("未找到本地备份文件（请先导出备份）")
+                } else {
+                    if (uri.scheme != "content") throw BackupCorruptedException("请通过系统文件选择器打开存档")
+                    // 在私有目录暂存，避免用户选择的文档在确认前变化，也不会干扰最近的本地备份。
+                    val file = File.createTempFile("selected-", ".otaku_backup", appContext.cacheDir)
+                    staged = file
+                    val input = appContext.contentResolver.openInputStream(uri)
+                        ?: throw BackupNotFoundException("无法打开所选存档")
+                    input.use { source ->
+                        file.outputStream().use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            var remaining = file.parentFile!!.usableSpace / 2
+                            while (true) {
+                                val n = source.read(buffer)
+                                if (n < 0) break
+                                remaining -= n
+                                if (remaining < 0) throw BackupVerificationFailedException("存档过大或可用空间不足")
+                                output.write(buffer, 0, n)
+                            }
+                        }
+                    }
+                    file
+                }
+
+                readPreview(appContext, backupFile, uri != null)
+            }
+        } catch (error: Throwable) {
+            staged?.delete()
+            throw error
+        }
+    }
+
+    private suspend fun readPreview(appContext: Context, backupFile: File, temporary: Boolean): ImportPreview {
         Log.d(TAG, "import preview start file=${backupFile.absolutePath} lastModified=${backupFile.lastModified()} size=${backupFile.length()}")
 
         val manifestJson = BackupZip.readManifestJson(backupFile)
         Log.d(TAG, "import preview manifestJson length=${manifestJson.length}")
         val manifest = BackupManifest.fromJsonString(manifestJson)
+        if (manifest.formatVersion != BackupManifest.FORMAT_VERSION ||
+            manifest.app.packageName !in setOf("com.example.otakumaster", "com.ying.otakumaster", appContext.packageName)) {
+            throw BackupCorruptedException("请选择兼容的御宅大师存档")
+        }
         Log.d(TAG, "import preview parsed backupId=${manifest.backupId} createdAt=${manifest.createdAt.formatted}")
 
         val expectedDbEntry = manifest.files.firstOrNull { it.path == "db/otaku_master.db" }
             ?: throw BackupCorruptedException("备份文件损坏：manifest.files 缺少 db/otaku_master.db")
 
         val importTmpDir = File(appContext.cacheDir, "backup_preview").apply { mkdirs() }
-        val tmpDbFile = File(importTmpDir, "otaku_master_preview_${manifest.backupId}.db")
+        val tmpDbFile = File.createTempFile("preview-", ".db", importTmpDir)
 
         val archiveStats = try {
-            BackupZip.extractDbToFile(backupFile, tmpDbFile)
+            BackupZip.extractDbToFile(backupFile, tmpDbFile, expectedDbEntry.size)
             val actualSize = tmpDbFile.length()
             if (actualSize != expectedDbEntry.size) {
                 throw BackupVerificationFailedException(
@@ -219,6 +270,7 @@ object BackupRepository {
                     "校验失败：数据库文件 sha256 不一致（期望 ${expectedDbEntry.sha256}，实际 $actualSha256）"
                 )
             }
+            verifySqliteDatabaseFile(tmpDbFile)
             queryStatisticsFromSQLiteFile(tmpDbFile)
         } finally {
             deleteSqliteSidecars(tmpDbFile)
@@ -234,30 +286,27 @@ object BackupRepository {
         val localStats = BackupManifest.statistics(localDb)
         Log.d(TAG, "import preview localStats anime=${localStats.animeCount} series=${localStats.seriesCount} event=${localStats.eventCount} text=${localStats.textEntryCount}")
 
-        ImportPreview(
+        return ImportPreview(
             backupFile = backupFile,
             backupId = manifest.backupId,
             createdAt = manifest.createdAt,
             backupStatistics = archiveStats,
-            localStatistics = localStats
+            localStatistics = localStats,
+            sourceVersion = manifest.app.versionName,
+            databaseHash = expectedDbEntry.sha256,
+            temporary = temporary
         )
-        }
     }
 
-    /**
-     * 测试版导入：直接导入 backups 目录下最近的一个存档。
-     *
-     * 核心思路：
-     * 1) 解压 db/otaku_master.db 到临时文件
-     * 2) 对临时文件做 size/sha256 校验（与 manifest.files 对比）
-     * 3) 关闭 Room 单例并替换本地数据库文件
-     */
-    suspend fun importLatestBackup(context: Context): ImportResult = backupOperationMutex.withLock {
+    suspend fun importLatestBackup(context: Context): ImportResult =
+        importBackup(context, prepareLatestImportPreview(context))
+
+    suspend fun importBackup(context: Context, preview: ImportPreview): ImportResult = backupOperationMutex.withLock {
         withContext(Dispatchers.IO) {
             val appContext = context.applicationContext
 
-            val backupFile = BackupPaths.findLatestBackupFile(appContext)
-                ?: throw BackupNotFoundException("未找到本地备份文件（请先导出备份）")
+            val backupFile = preview.backupFile
+            if (!backupFile.isFile) throw BackupNotFoundException("存档已失效，请重新选择")
 
             Log.d(TAG, "import start file=${backupFile.absolutePath} lastModified=${backupFile.lastModified()} size=${backupFile.length()}")
 
@@ -269,12 +318,15 @@ object BackupRepository {
             val expectedDbEntry = manifest.files.firstOrNull { it.path == "db/otaku_master.db" }
                 ?: throw BackupCorruptedException("备份文件损坏：manifest.files 缺少 db/otaku_master.db")
 
+            if (manifest.backupId != preview.backupId || expectedDbEntry.sha256 != preview.databaseHash) {
+                throw BackupVerificationFailedException("存档已更改，请重新预览")
+            }
             val importTmpDir = File(appContext.cacheDir, "backup_import").apply { mkdirs() }
-            val tmpDbFile = File(importTmpDir, "otaku_master_import_${manifest.backupId}.db")
+            val tmpDbFile = File.createTempFile("import-", ".db", importTmpDir)
 
             try {
                 Log.d(TAG, "import expected size=${expectedDbEntry.size} sha256=${expectedDbEntry.sha256} tmpDb=${tmpDbFile.absolutePath}")
-                BackupZip.extractDbToFile(backupFile, tmpDbFile)
+                BackupZip.extractDbToFile(backupFile, tmpDbFile, expectedDbEntry.size)
 
                 val actualSize = tmpDbFile.length()
                 val actualSha256 = sha256Hex(tmpDbFile)

@@ -23,7 +23,7 @@ class ReleaseCompatibilityTest {
 
     private fun isolated(block: suspend (Context) -> Unit) = runBlocking {
         val target = instrumentation.targetContext
-        check(target.packageName == "com.example.otakumaster.instrumented")
+        check(target.packageName == "com.ying.otakumaster.instrumented")
         val root = File(target.cacheDir, "migration-${UUID.randomUUID()}").apply { check(mkdir()) }
         val context = object : ContextWrapper(target) {
             override fun getApplicationContext(): Context = this

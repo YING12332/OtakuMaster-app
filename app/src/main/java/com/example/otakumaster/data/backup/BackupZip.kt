@@ -41,7 +41,8 @@ object BackupZip {
                     ?: throw BackupCorruptedException("备份文件损坏：缺少 $ZIP_MANIFEST_PATH")
 
                 zip.getInputStream(entry).use { input ->
-                    val bytes = input.readBytes()
+                    val bytes = input.readNBytes(1024 * 1024 + 1)
+                    if (bytes.size > 1024 * 1024) throw BackupCorruptedException("存档清单过大")
                     Log.d(TAG, "read manifest success bytes=${bytes.size}")
                     return bytes.toString(Charsets.UTF_8)
                 }
@@ -60,7 +61,7 @@ object BackupZip {
      *
      * @param dstFile 目标文件（通常是 cacheDir 下的临时文件）
      */
-    fun extractDbToFile(backupFile: File, dstFile: File) {
+    fun extractDbToFile(backupFile: File, dstFile: File, expectedSize: Long) {
         try {
             Log.d(TAG, "extract db start file=${backupFile.absolutePath} dst=${dstFile.absolutePath}")
             if (dstFile.exists()) dstFile.delete()
@@ -70,9 +71,20 @@ object BackupZip {
                 val entry = zip.getEntry(ZIP_DB_PATH)
                     ?: throw BackupCorruptedException("备份文件损坏：缺少 $ZIP_DB_PATH")
 
+                if (expectedSize <= 0 || entry.size != expectedSize || expectedSize > dstFile.parentFile!!.usableSpace) {
+                    throw BackupVerificationFailedException("存档大小异常或可用空间不足")
+                }
                 zip.getInputStream(entry).use { input ->
                     FileOutputStream(dstFile).use { output ->
-                        input.copyTo(output)
+                        val buffer = ByteArray(64 * 1024)
+                        var remaining = expectedSize
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            remaining -= n
+                            if (remaining < 0) throw BackupVerificationFailedException("存档数据超出声明大小")
+                            output.write(buffer, 0, n)
+                        }
                         output.fd.sync()
                     }
                 }

@@ -15,7 +15,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.otakumaster"
+        // 安装标识独立于源码命名空间，允许与旧签名的 com.example.otakumaster 共存。
+        applicationId = "com.ying.otakumaster"
         minSdk = 33
         targetSdk = 37
         versionCode = 30200
