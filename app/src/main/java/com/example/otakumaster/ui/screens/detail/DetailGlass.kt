@@ -119,6 +119,13 @@ internal fun TimelineGlass(content: @Composable BoxWithConstraintsScope.() -> Un
         BoxWithConstraints(Modifier.fillMaxSize(), content = content)
         return
     }
+    if (!isOtakuInDarkTheme()) {
+        com.example.otakumaster.ui.glass.FrostedPanel(Modifier.fillMaxSize(), OtakuDialogShape,
+            accent = colors.start, secondary = colors.end) {
+            BoxWithConstraints(Modifier.fillMaxSize(), content = content)
+        }
+        return
+    }
     val base = otakuDialogPalette().container
     OtakuGlassHost(Modifier.fillMaxSize(), background = {
         Canvas(Modifier.fillMaxSize()) {

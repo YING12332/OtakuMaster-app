@@ -2,6 +2,10 @@ package com.example.otakumaster.ui.screens.settings
 
 import com.example.otakumaster.ui.glass.*
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.rotate
+import com.example.otakumaster.data.repository.PagePreferences
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.window.Dialog
@@ -52,12 +56,16 @@ internal val GlassQuality.label get() = when (this) {
 
 @Composable
 fun SettingsScreen(settings: AppearanceViewModel, checkingVersion: Boolean,
-    onCheckVersion: () -> Unit, onBack: () -> Unit) {
+    onCheckVersion: () -> Unit, glassPage: Boolean = false,
+    openGlass: () -> Unit = {}, onBack: () -> Unit) {
     val saved by settings.appearance.collectAsStateWithLifecycle()
     val appearance = saved ?: return
     var target by rememberSaveable { mutableStateOf<String?>(null) }
     var themePicker by rememberSaveable { mutableStateOf(false) }
-    var locationsExpanded by rememberSaveable { mutableStateOf(false) }
+    var preferences by rememberSaveable { mutableStateOf(false) }
+    if (preferences) PagePicker(appearance.pages, { preferences = false }) {
+        settings.changePages(it)
+    }
     if (themePicker) {
         Dialog(onDismissRequest = { themePicker = false }) {
             FrostedPanel {
@@ -77,8 +85,6 @@ fun SettingsScreen(settings: AppearanceViewModel, checkingVersion: Boolean,
                             }
                         }
                     }
-                    TextButton(onClick = { themePicker = false }, modifier = Modifier.align(Alignment.End)
-                        .padding(end = 12.dp)) { Text("取消") }
                 }
             }
         }
@@ -106,40 +112,41 @@ fun SettingsScreen(settings: AppearanceViewModel, checkingVersion: Boolean,
     }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            GlassPageBar("设置", onBack, modifier = Modifier.widthIn(max = 920.dp),
+            GlassPageBar(if (glassPage) "液态玻璃" else "设置", onBack, modifier = Modifier.widthIn(max = 920.dp),
                 compact = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 480)
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 val wide = maxWidth >= 720.dp
                 Column(Modifier.widthIn(max = if (wide) 920.dp else 560.dp).fillMaxWidth()
                     .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-                    FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = if (wide) 2 else 1,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        SettingsGroup("外观与体验", Modifier.weight(1f)) {
-                            SettingLink(Icons.Outlined.Palette, "主题模式", appearance.mode.label) { themePicker = true }
-                            SettingLink(Icons.Outlined.WaterDrop, "液态玻璃", appearance.glass.global.quality.label) {
+                    if (glassPage) {
+                        SettingsGroup("渲染质量", Modifier.fillMaxWidth()) {
+                            SettingLink(Icons.Outlined.WaterDrop, "全局默认", appearance.glass.global.quality.label) {
                                 target = "global"
                             }
-                            val count = appearance.glass.overrides.size
-                            SettingRow(Icons.Outlined.Tune, "按位置设置", Modifier.clickable(role = Role.Button) {
-                                locationsExpanded = !locationsExpanded
-                            }, if (count == 0) "全部跟随全局" else "${count} 个位置单独配置") {
-                                Icon(if (locationsExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                                    if (locationsExpanded) "收起" else "展开")
+                        }
+                        SettingsGroup("按位置设置", Modifier.fillMaxWidth()) {
+                            GlassLocation.entries.forEach { location ->
+                                val current = appearance.glass.resolve(location).quality.label
+                                val summary = if (location !in appearance.glass.overrides) "跟随全局 · $current" else current
+                                LocationRow(location, summary) { target = location.key }
                             }
-                            if (locationsExpanded) {
-                                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                                GlassLocation.entries.forEach { location ->
-                                    val current = appearance.glass.resolve(location).quality.label
-                                    val summary = if (location !in appearance.glass.overrides) "跟随全局 · $current" else current
-                                    LocationRow(location, summary) { target = location.key }
-                                }
+                        }
+                    } else FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = if (wide) 2 else 1,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        SettingsGroup("外观与体验", Modifier.weight(1f), collapsible = true) {
+                            SettingLink(Icons.Outlined.Palette, "主题模式", appearance.mode.label) { themePicker = true }
+                            SettingLink(Icons.Outlined.WaterDrop, "液态玻璃", appearance.glass.global.quality.label, openGlass)
+                            val pages = appearance.pages
+                            SettingLink(Icons.Outlined.Tune, "页面偏好",
+                                startLabels.getValue(pages.start) + " · " + if (pages.memories) "回忆" else "计划") {
+                                preferences = true
                             }
                             HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                             PreferenceToggle(Icons.Outlined.Animation, "动画效果", appearance.animations, settings::changeAnimations)
                             PreferenceToggle(Icons.Outlined.Vibration, "触觉反馈", appearance.haptics, settings::changeHaptics)
                         }
                         Column(Modifier.weight(1f)) {
-                            SettingsGroup("背景主题", Modifier.fillMaxWidth()) {
+                            SettingsGroup("背景主题", Modifier.fillMaxWidth(), collapsible = true) {
                                 WallpaperSettings(settings, wide)
                             }
                             SettingsGroup("关于软件", Modifier.fillMaxWidth()) {
@@ -162,12 +169,52 @@ fun SettingsScreen(settings: AppearanceViewModel, checkingVersion: Boolean,
 }
 
 @Composable
-private fun SettingsGroup(title: String, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier) {
-        Text(title, Modifier.padding(start = 6.dp, top = 22.dp, bottom = 10.dp).semantics { heading() },
-            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Box(Modifier.fillMaxWidth().softPanel()) {
-            Column(content = content)
+private fun SettingsGroup(title: String, modifier: Modifier, collapsible: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(!collapsible) }
+    val motion = LocalAnimations.current
+    val feedback = rememberTapFeedback()
+    Column(modifier.padding(top = 14.dp).softPanel()) {
+        Row(Modifier.fillMaxWidth().clickable(enabled = collapsible) {
+            feedback()
+            expanded = !expanded
+        }.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (collapsible) {
+                val target = if (expanded) 180f else 0f
+                val angle = if (motion) animateFloatAsState(target).value else target
+                Icon(Icons.Outlined.ExpandMore, if (expanded) "收起" else "展开", Modifier.rotate(angle))
+            }
+        }
+        if (motion && collapsible) {
+            AnimatedVisibility(visible = expanded) { Column(content = content) }
+        } else if (expanded) Column(content = content)
+    }
+}
+
+private val startLabels = linkedMapOf("home" to "首页", "plan" to "计划", "profile" to "我的")
+
+@Composable
+private fun PagePicker(initial: PagePreferences, close: () -> Unit, save: (PagePreferences) -> Unit) {
+    var start by rememberSaveable { mutableStateOf(initial.start) }
+    var memories by rememberSaveable { mutableStateOf(initial.memories) }
+    Dialog(onDismissRequest = close) {
+        FrostedPanel {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("页面偏好", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("启动页面")
+                GlassSegments(startLabels.keys.toList(), start, { startLabels.getValue(it) }, { "start_$it" }, ripple = false) {
+                    start = it
+                    save(PagePreferences(start, memories))
+                }
+                Text("计划页面默认视图")
+                GlassSegments(listOf(false, true), memories, { if (it) "回忆" else "计划" }, { "view_$it" }, ripple = false) {
+                    memories = it
+                    save(PagePreferences(start, memories))
+                }
+            }
         }
     }
 }
@@ -209,6 +256,7 @@ private val GlassLocation?.title: String get() = when (this) {
     GlassLocation.SeriesDetail -> "系列详情"
     GlassLocation.Profile -> "我的与设置"
     GlassLocation.Plan -> "观看计划"
+    GlassLocation.Memories -> "回忆"
     GlassLocation.Forms -> "添加、编辑与系列管理"
     GlassLocation.Filters -> "排序与筛选"
     GlassLocation.Dialogs -> "弹窗与选择器"
@@ -225,6 +273,7 @@ private fun LocationRow(location: GlassLocation, summary: String, onClick: () ->
         GlassLocation.SeriesDetail -> Icons.Outlined.CollectionsBookmark
         GlassLocation.Profile -> Icons.Outlined.Person
         GlassLocation.Plan -> Icons.Outlined.Schedule
+        GlassLocation.Memories -> Icons.Outlined.History
         GlassLocation.Forms -> Icons.Outlined.Edit
         GlassLocation.Filters -> Icons.Outlined.Tune
         GlassLocation.Dialogs -> Icons.Outlined.Layers
@@ -296,9 +345,6 @@ private fun QualityDialog(
                         }
                         Choice(icon, quality.label, selected == quality, hint) { onChoice(quality) }
                     }
-                }
-                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End).padding(end = 12.dp)) {
-                    Text("取消")
                 }
             }
         }

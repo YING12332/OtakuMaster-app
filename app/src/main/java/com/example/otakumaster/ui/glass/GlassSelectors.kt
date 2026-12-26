@@ -66,9 +66,10 @@ internal fun LiquidToggle(checked: Boolean, enabled: Boolean = true) {
 @Composable
 internal fun <T> GlassSegments(
     values: List<T>, selected: T, label: (T) -> String, tag: (T) -> String,
-    onSelect: (T) -> Unit
+    ripple: Boolean = true, compact: Boolean = false, onSelect: (T) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val indication = if (ripple) androidx.compose.foundation.LocalIndication.current else null
     val index = values.indexOf(selected)
     val tap = rememberTapFeedback()
     val shape = RoundedCornerShape(22.dp)
@@ -87,9 +88,10 @@ internal fun <T> GlassSegments(
             Row(Modifier.fillMaxWidth().selectableGroup().height(IntrinsicSize.Min)) {
                 values.forEach { option ->
                     val active = option == selected
-                    Box(Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
-                        .selectable(active, role = Role.RadioButton) { if (!active) { tap(); onSelect(option) } }
-                        .testTag(tag(option)).padding(horizontal = 6.dp, vertical = 8.dp),
+                    Box(Modifier.weight(1f).fillMaxHeight().heightIn(min = if (compact) 36.dp else 48.dp)
+                        .selectable(active, interactionSource = null, indication = indication,
+                            role = Role.RadioButton) { if (!active) { tap(); onSelect(option) } }
+                        .testTag(tag(option)).padding(horizontal = 6.dp, vertical = if (compact) 5.dp else 8.dp),
                         contentAlignment = Alignment.Center) {
                         Text(label(option), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge,
                             color = if (active) colors.onPrimary else colors.onSurface,

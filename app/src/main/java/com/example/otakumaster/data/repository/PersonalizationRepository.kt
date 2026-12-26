@@ -21,7 +21,22 @@ internal data class WallpaperLibrary(val activeName: String?, val recent: List<W
     val current get() = recent.firstOrNull { it.name == activeName }
 }
 
+data class PagePreferences(val start: String = "home", val memories: Boolean = false)
+
 class PersonalizationRepository(private val dao: PersonalizationSettingDao) {
+    private val startKey = "navigation.start_page"
+    private val planKey = "navigation.plan_default_view"
+    val pages = dao.observeSettings(listOf(startKey, planKey)).map { rows ->
+        val values = rows.associate { it.key to it.value }
+        PagePreferences(values[startKey]?.takeIf { it in listOf("plan", "profile") } ?: "home",
+            values[planKey] == "memories")
+    }.distinctUntilChanged()
+
+    suspend fun setPages(pages: PagePreferences) = dao.upsertAll(listOf(
+        PersonalizationSettingEntity(startKey, pages.start),
+        PersonalizationSettingEntity(planKey, if (pages.memories) "memories" else "plan")
+    ))
+
     // 旧存档缺少设置项或遇到未知值时仅在读取时回退，保留原始数据。
     val themeMode: Flow<ThemeMode> = dao.observe(THEME_MODE)
         .map { raw -> ThemeMode.entries.firstOrNull { it.storedValue == raw } ?: ThemeMode.System }

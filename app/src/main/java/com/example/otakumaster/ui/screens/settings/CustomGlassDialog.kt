@@ -131,7 +131,6 @@ internal fun CustomGlassDialog(
                     HorizontalDivider()
                     Row(Modifier.fillMaxWidth().padding(vertical = if (compact) 2.dp else 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
-                        GlassAction(onClick = onDismiss, quiet = true) { Text("取消") }
                         GlassAction(onClick = { onApply(draft) }) { Text("应用") }
                     }
                 }

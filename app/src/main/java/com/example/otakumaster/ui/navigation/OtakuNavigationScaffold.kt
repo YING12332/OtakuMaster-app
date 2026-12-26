@@ -250,14 +250,15 @@ fun OtakuNavigationScaffold(
         // 手机竖屏通常采用底部导航；宽屏或部分横屏环境采用侧边导航；
         // 二级页面可以隐藏一级导航。
         // 底栏常驻窗口底部，键盘在应用窗口上方自然遮住它，收起时无需重建玻璃图层。
-        val navigationLayout = calculateNavigationLayout(
+        val primaryLayout = calculateNavigationLayout(
             availableWidth = availableWidth,
             availableHeight = availableHeight,
-            showPrimaryNavigation = navigationState.showPrimaryNavigation,
+            showPrimaryNavigation = true,
             mode = navigationMode,
             fontScale = fontScale,
             config = navigationLayoutConfig
         )
+        val navigationLayout = if (navigationState.showPrimaryNavigation) primaryLayout else OtakuNavigationLayout.Hidden
         val scaffoldInfo = OtakuNavigationScaffoldInfo(
             navigationLayout = navigationLayout,
             availableWidth = availableWidth,
@@ -301,7 +302,14 @@ fun OtakuNavigationScaffold(
         val floating = scaffoldInfo.isBottomNavigation && quality != GlassQuality.Off
         val height = bottomBarHeight(visualConfig)
         val gap = 8.dp
-        val floatingHeight = if (floating) height + gap * 2 else 0.dp
+        // 仅一级列表读取此边距。子页转场中底栏先消失，一级页仍会测量并保存滚动锚点。
+        // 保留原来被底栏占用的高度，避免滚到末尾时被迫回退一段，返回后被底栏遮挡。
+        val listInset = when {
+            primaryLayout != OtakuNavigationLayout.Bottom -> 0.dp
+            quality != GlassQuality.Off -> height + gap * 2
+            navigationLayout == OtakuNavigationLayout.Hidden -> height
+            else -> 0.dp
+        }
         val reserved = if (scaffoldInfo.isBottomNavigation && !floating) height else 0.dp
         val homeHandlesIme = scaffoldInfo.hasPrimaryNavigation &&
             navigationState.selectedDestination == OtakuTopLevelDestination.Home
@@ -376,12 +384,12 @@ fun OtakuNavigationScaffold(
                         // 避免外部导航框架与内部惰性列表形成同方向无限约束。
                         Box(modifier = Modifier.fillMaxWidth().weight(1f).then(pageInsets)) {
                             // 键盘覆盖的底栏不再计入列表末尾。输入法动画不改变导航方向或页面宽度。
-                            val inset by remember(floatingHeight, ime, contentWindowInsets, density, applyWindowInsets) {
+                            val inset by remember(listInset, ime, contentWindowInsets, density, applyWindowInsets) {
                                 derivedStateOf {
                                     val covered = if (applyWindowInsets) {
                                         (ime.getBottom(density) - contentWindowInsets.getBottom(density)).coerceAtLeast(0)
                                     } else 0
-                                    (floatingHeight - with(density) { covered.toDp() }).coerceAtLeast(0.dp)
+                                    (listInset - with(density) { covered.toDp() }).coerceAtLeast(0.dp)
                                 }
                             }
                             CompositionLocalProvider(LocalBottomNavigationInset provides inset) {

@@ -1,3 +1,5 @@
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.otakumaster.ui.screens.memories.*
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -46,9 +48,17 @@ fun AppNavHost(
     val checking = rememberUpdatedState(checkingVersion)
     val checkVersion = rememberUpdatedState(onCheckVersion)
     val motion = rememberUpdatedState(OtakuNavigationMotionConfig(enabled = LocalAnimations.current, verticalTabs = verticalTabs))
+    val appearance = settings.appearance.collectAsStateWithLifecycle()
+    val start = rememberSaveable {
+        when (appearance.value?.pages?.start) {
+            "plan" -> AppRoute.MiddlePage.route
+            "profile" -> AppRoute.Profile.route
+            else -> AppRoute.Home.route
+        }
+    }
     NavHost(
         navController = navController,
-        startDestination = AppRoute.Home.route,
+        startDestination = start,
         modifier = modifier,
         // OTK-06：统一页面过渡策略，替代原有 350ms 淡入淡出。
         exitTransition = { otakuExitTransition(motion.value) },
@@ -71,15 +81,21 @@ fun AppNavHost(
         }
 
         composable(AppRoute.MiddlePage.route) { entry ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-            ) {
-                GlassPage(GlassLocation.Plan) {
-                    MiddlePageScreen { id ->
-                        if (navController.currentBackStackEntry == entry) {
-                            navController.navigate(AppRoute.AnimeDetail.create(id)) { launchSingleTop = true }
-                        }
+            MiddlePageScreen(
+                defaultMemories = appearance.value?.pages?.memories == true,
+                openSection = { if (navController.currentBackStackEntry == entry) navController.navigate(it.route) }
+            ) { id ->
+                if (navController.currentBackStackEntry == entry) {
+                    navController.navigate(AppRoute.AnimeDetail.create(id)) { launchSingleTop = true }
+                }
+            }
+        }
+
+        MemorySection.entries.forEach { section ->
+            composable(section.route) { entry ->
+                GlassPage(GlassLocation.Memories) {
+                    MemoryBrowser(section, { if (navController.currentBackStackEntry == entry) navController.popBackStack() }) { id ->
+                        if (navController.currentBackStackEntry == entry) navController.navigate(AppRoute.AnimeDetail.create(id))
                     }
                 }
             }
@@ -100,7 +116,17 @@ fun AppNavHost(
 
         composable(AppRoute.Settings.route) { entry ->
             GlassPage(GlassLocation.Profile) {
-                SettingsScreen(settings, checking.value, checkVersion.value) {
+                SettingsScreen(settings, checking.value, checkVersion.value, openGlass = {
+                    if (navController.currentBackStackEntry == entry) navController.navigate("settings/glass")
+                }) {
+                    if (navController.currentBackStackEntry == entry) navController.popBackStack()
+                }
+            }
+        }
+
+        composable("settings/glass") { entry ->
+            GlassPage(GlassLocation.Profile) {
+                SettingsScreen(settings, checking.value, checkVersion.value, glassPage = true) {
                     if (navController.currentBackStackEntry == entry) navController.popBackStack()
                 }
             }

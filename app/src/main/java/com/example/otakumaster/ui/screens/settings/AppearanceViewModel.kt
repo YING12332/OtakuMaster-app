@@ -1,5 +1,6 @@
 package com.example.otakumaster.ui.screens.settings
 
+import com.example.otakumaster.data.repository.PagePreferences
 import android.app.Application
 import android.graphics.Bitmap
 import android.net.Uri
@@ -33,7 +34,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 data class Appearance(val mode: ThemeMode, val glass: GlassSettings,
-    val animations: Boolean = true, val haptics: Boolean = true)
+    val animations: Boolean = true, val haptics: Boolean = true, val pages: PagePreferences = PagePreferences())
 internal data class WallpaperState(
     val bitmap: Bitmap? = null,
     val current: WallpaperEntry? = null,
@@ -52,8 +53,8 @@ class AppearanceViewModel(application: Application) : AndroidViewModel(applicati
     private val writes = Mutex()
 
     val appearance = combine(repository.themeMode, repository.glassSettings,
-        repository.animations, repository.haptics) { mode, glass, animations, haptics ->
-        Appearance(mode, glass, animations, haptics)
+        repository.animations, repository.haptics, repository.pages) { mode, glass, animations, haptics, pages ->
+        Appearance(mode, glass, animations, haptics, pages)
     }
         .distinctUntilChanged()
         .catch { error ->
@@ -62,6 +63,7 @@ class AppearanceViewModel(application: Application) : AndroidViewModel(applicati
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    fun changePages(value: PagePreferences) = save { setPages(value) }
     fun setMode(mode: ThemeMode) = save { setThemeMode(mode) }
     fun changeAnimations(enabled: Boolean) = save { setAnimations(enabled) }
     fun changeHaptics(enabled: Boolean) = save { setHaptics(enabled) }

@@ -28,13 +28,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
 
 @Composable
-fun EpisodeList(onAnimeClick: (String) -> Unit) {
+fun EpisodeList(onAnimeClick: (String) -> Unit, grid: LazyGridState = rememberLazyGridState()) {
     val context = LocalContext.current
     val app = context.applicationContext as OtakuMasterApp
     val animeRepo = remember(app) { app.animeRepository }
     val actions = app.episodeActions
 
-    var animeWatchingList by remember { mutableStateOf<List<AnimeEntity>>(emptyList()) }
+    var animeWatchingList by remember { mutableStateOf<List<AnimeEntity>?>(null) }
 
     // Room Flow 统一发布数据库快照；连续点击不再各自查询并覆盖列表。
     LaunchedEffect(animeRepo) {
@@ -43,22 +43,25 @@ fun EpisodeList(onAnimeClick: (String) -> Unit) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            animeWatchingList = emptyList()
             Toast.makeText(context, "获取计划失败", Toast.LENGTH_SHORT).show()
         }
     }
 
-    EpisodeListContent(animeWatchingList, actions::adjust, onAnimeClick)
+    // 避免 Room 首次发射前空列表把恢复的滚动位置截断。
+    EpisodeListContent(animeWatchingList ?: return, actions::adjust, onAnimeClick, grid)
 }
 
 @Composable
 internal fun EpisodeListContent(
     animeWatchingList: List<AnimeEntity>,
     onAdjust: (String, Int) -> Unit,
-    onAnimeClick: (String) -> Unit
+    onAnimeClick: (String) -> Unit,
+    grid: LazyGridState = rememberLazyGridState()
 ) {
     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     val colors = MaterialTheme.colorScheme
-    LazyVerticalGrid(columns = GridCells.Adaptive(336.dp * scale),
+    LazyVerticalGrid(state = grid, columns = GridCells.Adaptive(336.dp * scale),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp,
             bottom = LocalBottomNavigationInset.current + 20.dp),
@@ -66,7 +69,6 @@ internal fun EpisodeListContent(
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-                Text("观看计划", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 Text("正在追番 · ${animeWatchingList.size} 部", style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant)
             }

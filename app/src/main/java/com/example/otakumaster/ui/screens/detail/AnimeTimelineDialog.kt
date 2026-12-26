@@ -370,7 +370,7 @@ private fun LazyListScope.timelineItems(rows: List<AnimeTimelineRow>, latestStat
 }
 
 @Composable
-private fun TimelineYear(year: Int) {
+internal fun TimelineYear(year: Int) {
     val palette = otakuDialogPalette()
     Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 13.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -385,11 +385,39 @@ private fun TimelineYear(year: Int) {
 private fun TimelineEventRow(row: AnimeTimelineRow.Event, latest: Boolean, expanded: Boolean, onExpand: () -> Unit) {
     val palette = otakuDialogPalette()
     val event = row.event
-    val trace = event is AnimeTimelineEvent.Trace
-    val style = timelineStyle((event as? AnimeTimelineEvent.Status)?.status, trace)
+    TimelineNode(row.date, row.clock, row.firstInYear, row.lastInYear,
+        (event as? AnimeTimelineEvent.Status)?.status, event is AnimeTimelineEvent.Trace,
+        event is AnimeTimelineEvent.Trace && event.edited, Modifier.testTag("anime_timeline_${event.key}")) { foreground ->
+        when (event) {
+            is AnimeTimelineEvent.Trace -> TimelineExpandableText(text = event.content, expanded = expanded,
+                collapsedLines = 2, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp,
+                    lineHeight = 20.sp, fontWeight = FontWeight.Normal, color = palette.title),
+                textTag = "anime_timeline_trace_text_${event.id}",
+                toggleTag = "anime_timeline_trace_expand_${event.id}", allowCollapse = false, onToggle = onExpand)
+            is AnimeTimelineEvent.Status -> FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(animeTimelineStatusLabel(event.status), fontSize = 16.sp, color = foreground,
+                    fontWeight = FontWeight.Bold)
+                if (latest) Surface(shape = RoundedCornerShape(5.dp), color = palette.container,
+                    border = BorderStroke(1.dp, palette.border), tonalElevation = 0.dp,
+                    modifier = Modifier.align(Alignment.CenterVertically)) {
+                    Text("最新状态记录", Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                        fontSize = 10.sp, color = palette.secondary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TimelineNode(date: String, clock: String, first: Boolean, last: Boolean,
+    status: String?, trace: Boolean, edited: Boolean, modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.(Color) -> Unit) {
+    val palette = otakuDialogPalette()
+    val style = timelineStyle(status, trace)
     val fontScale = LocalDensity.current.fontScale
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
         val narrow = maxWidth < 290.dp
         val dateWidth = ((if (narrow) 53f else 62f) * fontScale.coerceAtLeast(1f)).dp.coerceAtMost(maxWidth * .30f)
         val gap = if (narrow) 7.dp else 9.dp
@@ -399,16 +427,16 @@ private fun TimelineEventRow(row: AnimeTimelineRow.Event, latest: Boolean, expan
             val logicalX = (dateWidth + gap + nodeSize / 2).toPx()
             val x = if (rtl) size.width - logicalX else logicalX
             val radius = nodeSize.toPx() / 2
-            if (!row.firstInYear) drawLine(palette.border, Offset(x, 0f), Offset(x, radius), strokeWidth = 1.dp.toPx())
-            if (!row.lastInYear) drawLine(palette.border, Offset(x, radius), Offset(x, size.height), strokeWidth = 1.dp.toPx())
-        }.padding(bottom = 13.dp).testTag("anime_timeline_${event.key}"),
+            if (!first) drawLine(palette.border, Offset(x, 0f), Offset(x, radius), strokeWidth = 1.dp.toPx())
+            if (!last) drawLine(palette.border, Offset(x, radius), Offset(x, size.height), strokeWidth = 1.dp.toPx())
+        }.padding(bottom = 13.dp),
             horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Top) {
             Column(Modifier.width(dateWidth).padding(top = 3.dp), horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(row.date, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = palette.title, textAlign = TextAlign.End)
-                Text(row.clock, fontSize = 11.sp, color = palette.secondary, textAlign = TextAlign.End)
+                Text(date, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = palette.title, textAlign = TextAlign.End)
+                Text(clock, fontSize = 11.sp, color = palette.secondary, textAlign = TextAlign.End)
                 // 编辑会覆盖 timeAt，保留简短标记，避免将编辑时间误当作添加时间。
-                if (event is AnimeTimelineEvent.Trace && event.edited)
+                if (edited)
                     Text("编辑", fontSize = 10.sp, color = palette.secondary, textAlign = TextAlign.End)
             }
             Box(Modifier.size(nodeSize).drawBehind {
@@ -421,24 +449,7 @@ private fun TimelineEventRow(row: AnimeTimelineRow.Event, latest: Boolean, expan
                 Icon(style.icon, contentDescription = null, modifier = Modifier.size(15.dp), tint = style.foreground)
             }
             Column(Modifier.weight(1f).padding(top = 3.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                when (event) {
-                    is AnimeTimelineEvent.Trace -> TimelineExpandableText(text = event.content, expanded = expanded,
-                        collapsedLines = 2, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp,
-                            lineHeight = 20.sp, fontWeight = FontWeight.Normal, color = palette.title),
-                        textTag = "anime_timeline_trace_text_${event.id}",
-                        toggleTag = "anime_timeline_trace_expand_${event.id}", allowCollapse = false, onToggle = onExpand)
-                    is AnimeTimelineEvent.Status -> FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(animeTimelineStatusLabel(event.status), fontSize = 16.sp, color = style.foreground,
-                            fontWeight = FontWeight.Bold)
-                        if (latest) Surface(shape = RoundedCornerShape(5.dp), color = palette.container,
-                            border = BorderStroke(1.dp, palette.border), tonalElevation = 0.dp,
-                            modifier = Modifier.align(Alignment.CenterVertically)) {
-                            Text("最新状态记录", Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                                fontSize = 10.sp, color = palette.secondary)
-                        }
-                    }
-                }
+                content(style.foreground)
             }
         }
     }

@@ -31,6 +31,8 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -137,6 +139,11 @@ fun HomeSearchRow(
     // 避免菜单显示状态与旋转状态分别维护时出现不一致。
     var addMenuExpanded by remember {
         mutableStateOf(false)
+    }
+
+    val toStart = LocalListStartAction.current
+    androidx.compose.runtime.LaunchedEffect(toStart != null) {
+        if (toStart != null) addMenuExpanded = false
     }
 
     // 保留原有加号旋转动画。
@@ -427,12 +434,14 @@ fun HomeSearchRow(
                             interactionSource = addInteractionSource,
                             indication = androidx.compose.foundation.LocalIndication.current,
                             role = Role.Button,
-                            onClickLabel = "添加",
-                            onClick = { addMenuExpanded = true }
+                            onClickLabel = if (toStart != null) "回到列表顶部" else "添加",
+                            onClick = toStart ?: { addMenuExpanded = true }
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(painterResource(R.drawable.ic_add), "添加",
+                    if (toStart != null) Icon(Icons.Outlined.ArrowUpward, "回到列表顶部",
+                        tint = scheme.onSurface, modifier = Modifier.size(24.dp))
+                    else Icon(painterResource(R.drawable.ic_add), "添加",
                             tint = scheme.onSurface, modifier = Modifier.size(24.dp).rotate(rotation))
                 }
             }

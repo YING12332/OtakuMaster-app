@@ -215,6 +215,13 @@ fun calculateNavigationMotion(
         )
     }
 
+    // 回忆与其子页共用背景，避免推拉两个带实时折射与图表的整屏图层。
+    if ((fromRoute == AppRoute.MiddlePage.route && toRoute.startsWith("memory/")) ||
+        (toRoute == AppRoute.MiddlePage.route && fromRoute.startsWith("memory/"))) {
+        return OtakuNavigationMotionInfo(OtakuNavigationMotionDirection.Fade,
+            topLevelTransition = false, popTransition = isPop)
+    }
+
     val fromDestination =
         findTopLevelDestination(
             route = fromRoute

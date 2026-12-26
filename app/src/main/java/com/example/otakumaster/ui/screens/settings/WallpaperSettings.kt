@@ -158,7 +158,6 @@ private fun WallpaperHistoryDialog(settings: AppearanceViewModel, state: Wallpap
                         }
                     }
                 }
-                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("关闭") }
             }
         }
     }

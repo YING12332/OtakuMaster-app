@@ -52,6 +52,21 @@ private const val HOME_SEARCH_RECORDS_SQL = """
 
 @Dao
 interface AnimeDao {
+    // 单条查询取得一致快照。创建记录单独保留，供没有初始状态事件的旧存档使用。
+    @Query("""
+        SELECT a.id AS animeId, a.title, a.createdAt AS atMillis, 'add' AS kind,
+               a.id AS recordId, a.currentStatus AS body, 0 AS edited FROM anime a WHERE a.isDeleted = 0
+        UNION ALL
+        SELECT a.id, a.title, e.changedAt, 'status', e.id, e.status, 0
+        FROM anime_status_event e JOIN anime a ON a.id = e.animeId WHERE a.isDeleted = 0
+        UNION ALL
+        SELECT a.id, a.title, t.timeAt, 'trace', t.id, t.content, t.isEdited
+        FROM anime_text_entry t JOIN anime a ON a.id = t.animeId
+        WHERE a.isDeleted = 0 AND t.isDeleted = 0
+        ORDER BY atMillis DESC, recordId
+    """)
+    fun observeMemories(): Flow<List<MemoryRecord>>
+
 
     // ---------- 写入/更新 ----------
 
@@ -159,3 +174,6 @@ interface AnimeDao {
     @Query(HOME_SEARCH_RECORDS_SQL)
     suspend fun getHomeSearchRecords(): List<HomeSearchRecord>
 }
+
+data class MemoryRecord(val animeId: String, val title: String, val atMillis: Long,
+    val kind: String, val recordId: String, val body: String, val edited: Int = 0)

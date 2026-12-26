@@ -1,6 +1,10 @@
 package com.example.otakumaster.ui.screens.home.components
 
+import kotlinx.coroutines.launch
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.lazy.LazyLayoutScrollScope
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
@@ -41,6 +45,7 @@ import com.kyant.backdrop.drawPlainBackdrop
 import com.kyant.backdrop.effects.blur
 
 // 详情页也复用 HomeTextCard，只有首页列表启用轻量材质。
+internal val LocalListStartAction = compositionLocalOf<(() -> Unit)?> { null }
 internal val LocalHomeGlassCards = staticCompositionLocalOf { false }
 internal val LocalCardMotion = compositionLocalOf<State<Boolean>?> { null }
 
@@ -59,6 +64,7 @@ internal fun HomeGlassFeed(
     controls: (@Composable () -> Unit)?,
     items: LazyListScope.(remainingHeight: Dp) -> Unit
 ) {
+    val returnFade = remember(state) { mutableFloatStateOf(1f) }
     val toolbarProfile = glassAt(GlassLocation.Controls)
     val cardProfile = glassAt(GlassLocation.Cards)
     val glassCards = cardProfile.quality != GlassQuality.Off && controls != null &&
@@ -86,7 +92,32 @@ internal fun HomeGlassFeed(
         val toolbar = if (controls == null) null else subcompose("toolbar") {
             // 未吸顶时控件下方只有等高空位，直接取固定底图即可。
             val controlsSource = if (!pinned && feedLayer != null && wallpaper != null) wallpaper else source
-            CompositionLocalProvider(LocalGlassSource provides controlsSource,
+            // 绑定当前实际展示的分组/搜索会话，不读已离屏的列表控制器。
+            val pinIndex = if (header == null) 0 else 1
+            val pastStart by remember(state, pinIndex) {
+                derivedStateOf {
+                    state.firstVisibleItemIndex > pinIndex ||
+                        (state.firstVisibleItemIndex == pinIndex && state.firstVisibleItemScrollOffset > 0)
+                }
+            }
+            val scope = rememberCoroutineScope()
+            var returning by remember(state) { mutableStateOf(false) }
+            val motion = LocalAnimations.current
+            val toStart = remember(state, pinIndex, motion, scope) {
+                {
+                    if (!returning) scope.launch {
+                        returning = true
+                        try {
+                            if (motion) state.returnToControls(pinIndex, returnFade)
+                            else state.scrollToItem(pinIndex)
+                        } finally {
+                            returnFade.floatValue = 1f
+                            returning = false
+                        }
+                    }
+                }
+            }
+            CompositionLocalProvider(LocalListStartAction provides (if (pinned && (pastStart || returning)) toStart else null), LocalGlassSource provides controlsSource,
                 LocalGlassQuality provides toolbarProfile.quality, LocalGlassTuning provides toolbarProfile.tuning) {
                 Box(Modifier.fillMaxWidth().heightIn(max = controlsMaxHeight)
                     .testTag("home_pinned_controls")
@@ -121,7 +152,7 @@ internal fun HomeGlassFeed(
             CompositionLocalProvider(LocalHomeGlassCards provides glassCards, LocalCardMotion provides cardMotion,
                 LocalGlassQuality provides cardProfile.quality, LocalGlassTuning provides cardProfile.tuning) {
                 LazyColumn(state = state, modifier = Modifier.fillMaxSize().testTag("home_library_feed")
-                    .then(background), contentPadding = padding) {
+                    .then(background).graphicsLayer { alpha = returnFade.floatValue }, contentPadding = padding) {
                     if (header != null) item(key = "home_header", contentType = "header") { header() }
                     if (controls != null) stickyHeader(key = pinnedKey, contentType = "controls") {
                         Spacer(Modifier.fillMaxWidth().height(reserved))
@@ -140,6 +171,33 @@ internal fun HomeGlassFeed(
                 toolbar.placeWithLayer(0, y)
             }
         }
+    }
+}
+
+// 使用一个可被手势打断的滚动事务。远距离先跳过屏外行，最后只滚动一个视口以内。
+private suspend fun LazyListState.returnToControls(pin: Int, opacity: MutableFloatState) {
+    scroll {
+        val list = LazyLayoutScrollScope(this@returnToControls, this)
+        val viewport = layoutInfo.viewportSize.height.toFloat()
+        val pinSize = layoutInfo.visibleItemsInfo.firstOrNull { it.index == pin }?.size ?: 0
+        val nearby = when (firstVisibleItemIndex) {
+            pin -> firstVisibleItemScrollOffset.toFloat()
+            pin + 1 -> (pinSize + firstVisibleItemScrollOffset).toFloat()
+            else -> Float.POSITIVE_INFINITY
+        }
+        val distance = if (nearby <= viewport && pinSize > 0) nearby else {
+            animate(1f, .35f, animationSpec = tween(75)) { value, _ -> opacity.floatValue = value }
+            list.snapToItem(pin, 0)
+            // 实际消费量可能受短列表、尾部补白影响，不能用估算行高回滚。
+            scrollBy(viewport * .82f)
+        }
+        val initialAlpha = opacity.floatValue
+        var moved = 0f
+        animate(0f, 1f, animationSpec = tween(325, easing = LinearOutSlowInEasing)) { progress, _ ->
+            opacity.floatValue = initialAlpha + (1f - initialAlpha) * (progress * 1.6f).coerceAtMost(1f)
+            moved += scrollBy(-distance * progress - moved)
+        }
+        if (firstVisibleItemIndex != pin || firstVisibleItemScrollOffset != 0) list.snapToItem(pin, 0)
     }
 }
 

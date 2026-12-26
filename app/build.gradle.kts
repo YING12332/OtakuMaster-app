@@ -19,8 +19,8 @@ android {
         applicationId = "com.ying.otakumaster"
         minSdk = 33
         targetSdk = 37
-        versionCode = 30200
-        versionName = "3.2.0"
+        versionCode = 30300
+        versionName = "3.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

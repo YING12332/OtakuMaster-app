@@ -21,6 +21,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.Stroke
+import com.example.otakumaster.core.GlassParameter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -73,6 +75,20 @@ internal fun PanelBackdrop(
                 drawRect(Brush.radialGradient(listOf(color.copy(alpha = strength), color.copy(alpha = 0f)),
                     center = point, radius = radius))
             }
+            if (dialog && !dark) {
+                // 独立窗口没有页面可供折射，在边缘保留有明暗差的采样细节，正文区域保持清透。
+                val r = minOf(w, h)
+                glow(accent, Offset(.03f * w, .05f * h), .48f)
+                glow(secondary, Offset(w, h * .50f), .37f)
+                glow(Color(0xFF87BDF5), Offset(w * .65f, h * 1.18f), .38f)
+                drawCircle(accent.copy(alpha = .23f), r * .45f, Offset(-r * .13f, -r * .19f))
+                drawCircle(Color.White.copy(alpha = .85f), r * .39f, Offset(-r * .10f, -r * .15f),
+                    style = Stroke(r * .045f))
+                drawCircle(secondary.copy(alpha = .32f), r * .44f, Offset(w + r * .22f, h + r * .09f))
+                drawCircle(Color.White.copy(alpha = .78f), r * .47f, Offset(w + r * .22f, h + r * .09f),
+                    style = Stroke(r * .055f))
+                return@Canvas
+            }
             glow(accent, Offset(.08f * w, 0f), if (dialog) .38f else if (dark) .22f else .20f)
             glow(secondary, Offset(.97f * w, minOf(h * .31f, 166.dp.toPx())), if (dark) .19f else .26f)
             glow(accent, Offset(.84f * w, h), if (dialog) .27f else .12f)
@@ -107,6 +123,19 @@ internal fun FrostedPanel(
             val surface = rememberGlassSource()
             val finish = if (LocalGlassSource.current == null) {
                 Modifier.clip(shape).background(otakuDialogPalette().container)
+            } else if (!isOtakuInDarkTheme()) {
+                // 浅色面板避免两层白色遮罩叠加。边缘单独加强，仍遵循自定义高光与边缘宽度。
+                val material = glassMaterial(GlassStyle.Regular, LocalGlassQuality.current)
+                val intensity = material.tuning.factor(GlassParameter.Highlight).coerceAtMost(1f)
+                val rim = if (material.highlightWidth.value > 0f && intensity > 0f) {
+                    Modifier.border(material.highlightWidth, Brush.linearGradient(
+                        0f to Color.White.copy(alpha = .98f * intensity),
+                        .36f to Color.White.copy(alpha = .22f * intensity),
+                        .64f to accent.copy(alpha = .25f * intensity),
+                        1f to Color.White.copy(alpha = .90f * intensity)
+                    ), shape)
+                } else Modifier
+                rim.glassFinish(LocalGlassSource.current, GlassStyle.Regular, shape, surface)
             } else {
                 Modifier.glassFinish(LocalGlassSource.current, GlassStyle.Frosted, shape, surface)
                     .background(colors.surface.copy(alpha = .27f), shape)
