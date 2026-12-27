@@ -37,11 +37,14 @@ object BackupRepository {
      */
     suspend fun exportBackup(
         context: Context,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        type: BackupType = BackupType.FULL,
+        username: String = GUEST_AUTHOR,
+        title: String? = null
     ): File = backupOperationMutex.withLock {
         val appContext = context.applicationContext
         val database = withContext(Dispatchers.IO) { OtakuDatabase.get(appContext) }
-        exportBackupInternal(appContext, database, nowMillis)
+        exportBackupInternal(appContext, database, nowMillis, type, username, title)
     }
 
     /**
@@ -66,10 +69,13 @@ object BackupRepository {
     private suspend fun exportBackupInternal(
         appContext: Context,
         database: OtakuDatabase,
-        nowMillis: Long
+        nowMillis: Long,
+        type: BackupType = BackupType.FULL,
+        username: String = GUEST_AUTHOR,
+        title: String? = null
     ): File = withContext(Dispatchers.IO) {
             // 1) 生成“不会覆盖旧备份”的输出文件名（必要时自动追加 _1/_2...）
-            val outFile = BackupPaths.uniqueBackupFile(appContext, nowMillis)
+            val outFile = BackupPaths.uniqueBackupFile(appContext, nowMillis, type, title)
 
             // 2) 临时文件：先写入 .tmp，写完再 rename 为正式备份文件，避免半成品
             val tmpFile = BackupPaths.tmpBackupFileFor(outFile)
@@ -87,7 +93,8 @@ object BackupRepository {
                 Log.d(TAG, "export start nowMillis=$nowMillis outFile=${outFile.absolutePath} tmpFile=${tmpFile.absolutePath} backupId=$backupId")
                 Log.d(TAG, "export snapshot path=${snapshotDbFile.absolutePath}")
 
-                BackupDatabaseSource.copyDbForExport(appContext, database, snapshotDbFile)
+                if (type == BackupType.ANIME_LIST) AnimeListSnapshot.export(appContext, database, snapshotDbFile)
+                else BackupDatabaseSource.copyDbForExport(appContext, database, snapshotDbFile)
                 Log.d(TAG, "export snapshot copied size=${snapshotDbFile.length()}")
 
                 // 5) 读取 App 版本信息，写入 manifest.app
@@ -124,10 +131,15 @@ object BackupRepository {
 
                 val manifest = BackupManifestData(
                     formatVersion = BackupManifest.FORMAT_VERSION,
+                    backupType = type,
+                    username = username,
+                    displayName = outFile.nameWithoutExtension,
                     backupId = backupId,
                     createdAt = BackupManifest.createdAt(nowMillis),
                     app = BackupManifest.appInfo(appContext, versionName, versionCode),
-                    database = BackupManifest.databaseInfo(appContext, database),
+                    database = BackupManifest.databaseInfo(appContext, database).let {
+                        if (type == BackupType.FULL) it else it.copy(journalMode = "delete")
+                    },
                     statistics = snapshotStats,
                     files = files
                 )
@@ -167,6 +179,8 @@ object BackupRepository {
      * 导入预览信息：用于 UI 展示“存档 vs 本地”的数据对比。
      */
     data class ImportPreview(
+        val type: BackupType,
+        val archiveHash: String,
         val backupFile: File,
         val backupId: String,
         val createdAt: BackupCreatedAt,
@@ -193,6 +207,10 @@ object BackupRepository {
 
     suspend fun prepareSelectedImportPreview(context: Context, uri: Uri): ImportPreview =
         preparePreview(context, uri)
+
+    suspend fun previewFile(context: Context, file: File) = backupOperationMutex.withLock {
+        withContext(Dispatchers.IO) { readPreview(context.applicationContext, file, false) }
+    }
 
     fun discardPreview(preview: ImportPreview?) {
         if (preview?.temporary == true) preview.backupFile.delete()
@@ -244,8 +262,7 @@ object BackupRepository {
         val manifestJson = BackupZip.readManifestJson(backupFile)
         Log.d(TAG, "import preview manifestJson length=${manifestJson.length}")
         val manifest = BackupManifest.fromJsonString(manifestJson)
-        if (manifest.formatVersion != BackupManifest.FORMAT_VERSION ||
-            manifest.app.packageName !in setOf("com.example.otakumaster", "com.ying.otakumaster", appContext.packageName)) {
+        if (manifest.app.packageName !in setOf("com.example.otakumaster", "com.ying.otakumaster", appContext.packageName)) {
             throw BackupCorruptedException("请选择兼容的御宅大师存档")
         }
         Log.d(TAG, "import preview parsed backupId=${manifest.backupId} createdAt=${manifest.createdAt.formatted}")
@@ -287,6 +304,8 @@ object BackupRepository {
         Log.d(TAG, "import preview localStats anime=${localStats.animeCount} series=${localStats.seriesCount} event=${localStats.eventCount} text=${localStats.textEntryCount}")
 
         return ImportPreview(
+            type = manifest.backupType,
+            archiveHash = sha256Hex(backupFile),
             backupFile = backupFile,
             backupId = manifest.backupId,
             createdAt = manifest.createdAt,
@@ -301,7 +320,7 @@ object BackupRepository {
     suspend fun importLatestBackup(context: Context): ImportResult =
         importBackup(context, prepareLatestImportPreview(context))
 
-    suspend fun importBackup(context: Context, preview: ImportPreview): ImportResult = backupOperationMutex.withLock {
+    suspend fun importBackup(context: Context, preview: ImportPreview, merge: Boolean = false): ImportResult = backupOperationMutex.withLock {
         withContext(Dispatchers.IO) {
             val appContext = context.applicationContext
 
@@ -318,7 +337,8 @@ object BackupRepository {
             val expectedDbEntry = manifest.files.firstOrNull { it.path == "db/otaku_master.db" }
                 ?: throw BackupCorruptedException("备份文件损坏：manifest.files 缺少 db/otaku_master.db")
 
-            if (manifest.backupId != preview.backupId || expectedDbEntry.sha256 != preview.databaseHash) {
+            if (manifest.backupId != preview.backupId || expectedDbEntry.sha256 != preview.databaseHash ||
+                manifest.backupType != preview.type || sha256Hex(backupFile) != preview.archiveHash) {
                 throw BackupVerificationFailedException("存档已更改，请重新预览")
             }
             val importTmpDir = File(appContext.cacheDir, "backup_import").apply { mkdirs() }
@@ -347,13 +367,24 @@ object BackupRepository {
                 // 在替换前检查 SQLite 文件本身是否完整，并在替换后强制打开 Room。
                 // replaceDatabaseFile 内部负责关闭 Room、原子替换及失败回滚。
                 Log.d(TAG, "import validate and replace database file")
-                replaceDatabaseFile(appContext, tmpDbFile)
+                if (preview.type == BackupType.ANIME_LIST) {
+                    val clean = if (merge) null else File.createTempFile("clean-", ".db", importTmpDir)
+                    try {
+                        AnimeListSnapshot.restore(appContext, tmpDbFile, clean, OtakuDatabase.get(appContext))
+                        if (clean != null) replaceDatabaseFile(appContext, clean)
+                    } finally {
+                        clean?.let { deleteSqliteSidecars(it); it.delete() }
+                    }
+                } else {
+                    require(!merge)
+                    replaceDatabaseFile(appContext, tmpDbFile)
+                }
                 Log.d(TAG, "import replace and Room validation completed")
 
                 ImportResult(
                     backupFile = backupFile,
                     backupId = manifest.backupId,
-                    requiresRestart = true
+                    requiresRestart = !merge
                 )
             } catch (e: Throwable) {
                 Log.e(TAG, "import failed file=${backupFile.absolutePath}", e)
@@ -686,7 +717,7 @@ object BackupRepository {
         }
     }
 
-    private fun sha256Hex(file: File): String {
+    internal fun sha256Hex(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
         FileInputStream(file).use { input ->

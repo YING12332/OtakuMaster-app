@@ -17,6 +17,8 @@ import java.util.zip.ZipOutputStream
  * db/otaku_master.db
  */
 object BackupZip {
+    const val MAX_DB = 256L * 1024 * 1024
+    private const val MAX_MANIFEST = 256 * 1024
 
     private const val TAG = "BackupZip"
 
@@ -37,12 +39,23 @@ object BackupZip {
         try {
             Log.d(TAG, "read manifest start file=${backupFile.absolutePath} size=${backupFile.length()}")
             ZipFile(backupFile).use { zip ->
+                val names = mutableSetOf<String>()
+                for (item in zip.entries()) {
+                    val valid = when (item.name) {
+                        ZIP_MANIFEST_PATH -> item.size in 1L..MAX_MANIFEST.toLong()
+                        ZIP_DB_PATH -> item.size in 1L..MAX_DB
+                        "db/" -> item.size == 0L
+                        else -> false
+                    }
+                    if (!valid || !names.add(item.name)) throw BackupCorruptedException("存档包含异常或重复文件")
+                }
+                if (ZIP_DB_PATH !in names) throw BackupCorruptedException("存档缺少数据库")
                 val entry = zip.getEntry(ZIP_MANIFEST_PATH)
                     ?: throw BackupCorruptedException("备份文件损坏：缺少 $ZIP_MANIFEST_PATH")
 
                 zip.getInputStream(entry).use { input ->
-                    val bytes = input.readNBytes(1024 * 1024 + 1)
-                    if (bytes.size > 1024 * 1024) throw BackupCorruptedException("存档清单过大")
+                    val bytes = input.readNBytes(MAX_MANIFEST + 1)
+                    if (bytes.size > MAX_MANIFEST) throw BackupCorruptedException("存档清单过大")
                     Log.d(TAG, "read manifest success bytes=${bytes.size}")
                     return bytes.toString(Charsets.UTF_8)
                 }
@@ -71,7 +84,7 @@ object BackupZip {
                 val entry = zip.getEntry(ZIP_DB_PATH)
                     ?: throw BackupCorruptedException("备份文件损坏：缺少 $ZIP_DB_PATH")
 
-                if (expectedSize <= 0 || entry.size != expectedSize || expectedSize > dstFile.parentFile!!.usableSpace) {
+                if (expectedSize !in 1L..MAX_DB || entry.size != expectedSize || expectedSize > dstFile.parentFile!!.usableSpace) {
                     throw BackupVerificationFailedException("存档大小异常或可用空间不足")
                 }
                 zip.getInputStream(entry).use { input ->
@@ -99,6 +112,21 @@ object BackupZip {
         }
     }
 
+    /** 保留旧版及未知清单字段，数据库解包大小和摘要需与原存档一致。 */
+    internal fun copyWithTitle(source: LocalArchive, target: File, name: String) {
+        val json = org.json.JSONObject(readManifestJson(source.file)).put("displayName", name)
+        val db = File.createTempFile("rename-", ".tmp", target.parentFile)
+        try {
+            val entry = source.manifest.files.single()
+            extractDbToFile(source.file, db, entry.size)
+            if (!BackupRepository.sha256Hex(db).equals(entry.sha256, true))
+                throw BackupVerificationFailedException("存档内容已变化，请重新检查")
+            writeBackupZip(target, json.toString(), db)
+        } finally {
+            db.delete()
+        }
+    }
+
     /**
      * 写入备份压缩包。
      *
@@ -111,7 +139,8 @@ object BackupZip {
         manifestJson: String,
         dbFile: File
     ) {
-        Log.d(TAG, "write zip start tmp=${tmpFile.absolutePath} db=${dbFile.absolutePath} dbSize=${dbFile.length()} manifestLen=${manifestJson.length}")
+        if (dbFile.length() !in 1L..MAX_DB || manifestJson.toByteArray().size > MAX_MANIFEST)
+            throw BackupCorruptedException("存档内容超过大小上限")
         if (tmpFile.exists()) tmpFile.delete()
         tmpFile.parentFile?.mkdirs()
 

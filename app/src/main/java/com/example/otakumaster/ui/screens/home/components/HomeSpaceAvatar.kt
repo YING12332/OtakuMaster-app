@@ -1,6 +1,12 @@
 package com.example.otakumaster.ui.screens.home.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.otakumaster.OtakuMasterApp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -25,7 +31,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** 本地装饰头像，不代表真实用户资料。自定义内容由调用方提供。 */
+/** 显式内容优先，其次为当前账号的私有头像，游客与缺图时绘制本地猫咪。 */
 @Composable
 fun HomeSpaceAvatar(
     modifier: Modifier = Modifier,
@@ -33,6 +39,11 @@ fun HomeSpaceAvatar(
     avatarContent: (@Composable () -> Unit)? = null
 ) {
     val scheme = MaterialTheme.colorScheme
+    val accounts = (LocalContext.current.applicationContext as? OtakuMasterApp)?.accounts
+    val avatar = accounts?.avatar?.collectAsStateWithLifecycle()?.value
+    val image = remember(avatar) {
+        avatar?.bytes?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+    }
     Box(
         modifier = modifier.size(avatarSize).clip(CircleShape)
             .background(Brush.linearGradient(listOf(Color(0xFF72DBD0), Color(0xFF7E89CF))))
@@ -42,6 +53,8 @@ fun HomeSpaceAvatar(
     ) {
         if (avatarContent != null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { avatarContent() }
+        } else if (image != null) {
+            Image(image, null, Modifier.fillMaxSize())
         } else {
             // 以 100 × 100 为画板，让小尺寸头像保持清晰的表情和轮廓。
             Canvas(Modifier.fillMaxSize()) {

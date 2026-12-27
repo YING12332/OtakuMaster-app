@@ -154,7 +154,7 @@ fun SettingsScreen(settings: AppearanceViewModel, checkingVersion: Boolean,
                                     modifier = Modifier.clickable(enabled = !checkingVersion, role = Role.Button,
                                         onClickLabel = "检查版本", onClick = onCheckVersion),
                                     subtitle = if (checkingVersion) "正在检查版本…"
-                                        else "当前版本  ${AppInfo.VERSION_NAME} (${AppInfo.VERSION_CODE})") {
+                                        else "当前版本  ${AppInfo.VERSION_NAME}") {
                                     if (checkingVersion) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                                     else Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null)
                                 }

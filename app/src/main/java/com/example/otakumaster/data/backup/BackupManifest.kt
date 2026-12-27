@@ -17,12 +17,15 @@ import java.util.UUID
  * 1) 导出时写入 zip，导入时用于校验格式、展示统计信息、辅助兼容判断。
  * 2) 字段以“可扩展”为前提；formatVersion 用于未来升级。
  */
+enum class BackupType(val label: String) { FULL("完整存档"), ANIME_LIST("番剧清单") }
+const val GUEST_AUTHOR = "游客"
+
 object BackupManifest {
 
     private const val TAG = "BackupManifest"
 
     /** 当前备份格式版本号：一旦发布后不应随意修改含义，只能递增扩展。 */
-    const val FORMAT_VERSION: Int = 1
+    const val FORMAT_VERSION: Int = 2
 
     /**
      * 创建一个新的 backupId。
@@ -161,12 +164,26 @@ object BackupManifest {
         try {
             Log.d(TAG, "fromJsonString start length=${json.length}")
             val obj = JSONObject(json)
+            val version = obj.opt("formatVersion")
+            if (version !is Int || version !in 1..FORMAT_VERSION)
+                throw BackupManifestInvalidException("不支持此存档版本")
+            val type = when (obj.opt("backupType")) {
+                "FULL" -> BackupType.FULL
+                "ANIME_LIST" -> if (version == 2) BackupType.ANIME_LIST else null
+                null -> if (version == 1) BackupType.FULL else null
+                else -> null
+            } ?: throw BackupManifestInvalidException("存档类型缺失或无效")
+            val author = (obj.opt("username") as? String)?.trim().orEmpty().ifBlank { GUEST_AUTHOR }
+            require(author.codePointCount(0, author.length) <= 32 && author.none(Char::isISOControl))
 
             val createdAtObj = obj.getJSONObject("createdAt")
             val appObj = obj.getJSONObject("app")
             val dbObj = obj.getJSONObject("database")
             val statObj = obj.getJSONObject("statistics")
             val filesArr = obj.getJSONArray("files")
+            val time = createdAtObj.get("timestamp")
+            require((time is Long || time is Int) && (time as Number).toLong() > 0)
+            require(filesArr.length() == 1)
 
             val files = ArrayList<BackupFileEntry>(filesArr.length())
             for (i in 0 until filesArr.length()) {
@@ -180,8 +197,13 @@ object BackupManifest {
                 )
             }
 
+            require(files.single().path == "db/otaku_master.db" && files.single().size in 1L..BackupZip.MAX_DB &&
+                files.single().sha256.matches(Regex("[0-9a-fA-F]{64}")))
             return BackupManifestData(
-                formatVersion = obj.getInt("formatVersion"),
+                formatVersion = version,
+                backupType = type,
+                username = author,
+                displayName = BackupPaths.title(obj.opt("displayName") as? String),
                 backupId = obj.getString("backupId"),
                 createdAt = BackupCreatedAt(
                     timestamp = createdAtObj.getLong("timestamp"),
@@ -230,11 +252,19 @@ data class BackupManifestData(
     val app: BackupAppInfo,
     val database: BackupDatabaseInfo,
     val statistics: BackupStatistics,
-    val files: List<BackupFileEntry>
+    val files: List<BackupFileEntry>,
+    val backupType: BackupType = BackupType.FULL,
+    val username: String = GUEST_AUTHOR,
+    val displayName: String? = null
 ) {
     fun toJson(): JSONObject {
         val obj = JSONObject()
         obj.put("formatVersion", formatVersion)
+        displayName?.let { obj.put("displayName", it) }
+        if (formatVersion >= 2) {
+            obj.put("backupType", backupType.name)
+            obj.put("username", username.ifBlank { GUEST_AUTHOR })
+        }
         obj.put("backupId", backupId)
         obj.put("createdAt", createdAt.toJson())
         obj.put("app", app.toJson())

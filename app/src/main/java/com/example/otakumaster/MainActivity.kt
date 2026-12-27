@@ -386,7 +386,7 @@ private fun MainApp(settings: AppearanceViewModel) {
                 Column(
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("最新版本：${info.latestVersionName}（${info.latestVersionCode}）")
+                    Text("最新版本：${AppInfo.displayVersion(info.latestVersionName, info.latestVersionCode)}")
                     Text("更新内容：${info.releaseNotes}")
                     if (isDownloading) {
                         Text(
@@ -437,7 +437,7 @@ private fun MainApp(settings: AppearanceViewModel) {
                                 }
                             }
                             downloadedLocalUri == null -> {
-                                startApkDownload(info.downloadUrl, info.latestVersionName)
+                                startApkDownload(info.downloadUrl, AppInfo.displayVersion(info.latestVersionName, info.latestVersionCode))
                             }
                             else -> {
                                 // 下载完但还没校验通过/或校验失败：这里先不做额外动作

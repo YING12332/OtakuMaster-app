@@ -1,15 +1,8 @@
 package com.example.otakumaster.ui.screens.profile
 
 import android.app.Activity
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
-import androidx.compose.runtime.DisposableEffect
-import kotlinx.coroutines.CancellationException
 import android.content.Context
 import android.content.Intent
-import android.util.Log
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -27,7 +20,6 @@ import com.example.otakumaster.ui.screens.settings.AppearanceViewModel
 import com.example.otakumaster.ui.screens.settings.label
 import com.example.otakumaster.ui.screens.settings.asHomeWallpaper
 import com.example.otakumaster.ui.glass.*
-import com.example.otakumaster.ui.theme.OtakuNeutralAlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -38,23 +30,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.otakumaster.MainActivity
-import com.example.otakumaster.data.backup.BackupRepository
 import com.example.otakumaster.data.db.OtakuDatabase
-import com.example.otakumaster.utils.TimeUtils
 import kotlinx.coroutines.launch
 
-private const val TAG = "ProfileScreen"
-
-private fun softRestartToMain(context: Context) {
+internal fun softRestartToMain(context: Context) {
     val appContext = context.applicationContext
 
     OtakuDatabase.closeInstance()
@@ -68,97 +54,14 @@ private fun softRestartToMain(context: Context) {
 }
 
 @Composable
-fun ProfileScreen(settings: AppearanceViewModel, onSettings: () -> Unit) {
+fun ProfileScreen(settings: AppearanceViewModel, onAccount: () -> Unit, onBackups: () -> Unit, onSettings: () -> Unit) {
     val context = LocalContext.current
+    val accounts = (context.applicationContext as OtakuMasterApp).accounts
+    val profile by accounts.profile.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-
-    var importPreview by remember { mutableStateOf<BackupRepository.ImportPreview?>(null) }
-    var preparing by remember { mutableStateOf(false) }
-    var isImporting by remember { mutableStateOf(false) }
-
-    fun preview(uri: Uri?) {
-        if (preparing || isImporting || importPreview != null) return
-        preparing = true
-        scope.launch {
-            try {
-                importPreview = if (uri == null) BackupRepository.prepareLatestImportPreview(context)
-                    else BackupRepository.prepareSelectedImportPreview(context, uri)
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (e: Exception) {
-                Log.e(TAG, "读取存档失败", e)
-                val message = (e as? com.example.otakumaster.data.backup.BackupException)?.userMessage
-                    ?: "无法读取存档，请选择完整的 .otaku_backup 文件"
-                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-            } finally {
-                preparing = false
-            }
-        }
-    }
-    val picker = rememberLauncherForActivityResult(OpenDocument()) { uri -> uri?.let { preview(it) } }
-    importPreview?.let { p ->
-        DisposableEffect(p) {
-            onDispose { BackupRepository.discardPreview(p) }
-        }
-
-        OtakuNeutralAlertDialog(
-            onDismissRequest = { if (!isImporting) importPreview = null },
-            title = { Text("确认导入存档\n ${TimeUtils.formatDate(p.createdAt.timestamp)}") },
-            text = {
-                Column {
-                    Text("导入会覆盖新版当前数据，不会修改旧版。请先备份需要保留的数据。", color = MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.Bold)
-                    Text("来源版本  ${p.sourceVersion}")
-                    if (!p.temporary) Text("备份文件  ${p.backupFile.name}")
-                    Text("\n文件对比（存档 / 本地）：")
-                    Text("番剧：${p.backupStatistics.animeCount} / ${p.localStatistics.animeCount}")
-                    Text("系列：${p.backupStatistics.seriesCount} / ${p.localStatistics.seriesCount}")
-                    Text("事件：${p.backupStatistics.eventCount} / ${p.localStatistics.eventCount}")
-                    Text("文本：${p.backupStatistics.textEntryCount} / ${p.localStatistics.textEntryCount}")
-                }
-            },
-            confirmButton = {
-                GlassAction(
-                    enabled = !isImporting, destructive = true,
-                    onClick = {
-                        scope.launch {
-                            isImporting = true
-                            try {
-                                BackupRepository.importBackup(context, p)
-                                Toast.makeText(
-                                    context,
-                                    "导入完成，正在返回首页…",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                                importPreview = null
-                                softRestartToMain(context)
-                            } catch (e: com.example.otakumaster.data.backup.BackupException) {
-                                Toast.makeText(context, e.userMessage, Toast.LENGTH_LONG).show()
-                            } catch (e: Throwable) {
-                                Log.e(TAG, "导入发生程序错误", e)
-                                Toast.makeText(
-                                    context,
-                                    "导入错误",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            } finally {
-                                isImporting = false
-                            }
-                        }
-                    }
-                ) {
-                    Text(if (isImporting) "正在导入…" else "确认导入")
-                }
-            },
-            dismissButton = {
-                GlassAction(
-                    quiet = true, enabled = !isImporting,
-                    onClick = { importPreview = null }
-                ) {
-                    Text("取消")
-                }
-            }
-        )
+    androidx.lifecycle.compose.LifecycleResumeEffect(accounts) {
+        scope.launch { accounts.expireIfNeeded() }
+        onPauseOrDispose { }
     }
 
     val colors = MaterialTheme.colorScheme
@@ -201,54 +104,25 @@ fun ProfileScreen(settings: AppearanceViewModel, onSettings: () -> Unit) {
             }
             Spacer(Modifier.height(20.dp))
             Column(Modifier.fillMaxWidth().softPanel()) {
+                ProfileAction(Icons.Outlined.AccountCircle, "云端账号", profile?.let {
+                    if (it.mustChangePassword == true) "${it.username} · 请先修改密码" else it.username
+                } ?: "登录或注册", onClick = onAccount)
+                HorizontalDivider(Modifier.padding(start = 64.dp), color = colors.outlineVariant)
+                ProfileAction(Icons.Outlined.Inventory2, "存档", "本地存档、云端备份与分享", onClick = onBackups)
+                HorizontalDivider(Modifier.padding(start = 64.dp), color = colors.outlineVariant)
                 val current = appearance
                 val summary = if (current == null) "主题与首页背景" else
                     "${current.mode.label} · 全局玻璃${current.glass.global.quality.label} · 首页背景"
-                ProfileAction(Icons.Outlined.Settings, "设置", summary, onSettings)
-            }
-            SectionTitle("数据管理")
-            Column(Modifier.fillMaxWidth().softPanel()) {
-                ProfileAction(Icons.Outlined.FileUpload, "导出存档") {
-                    scope.launch {
-                        try {
-                            BackupRepository.exportBackup(context)
-                            Toast.makeText(context, "存档已保存", Toast.LENGTH_LONG).show()
-                        } catch (e: com.example.otakumaster.data.backup.BackupException) {
-                            Toast.makeText(context, e.userMessage, Toast.LENGTH_LONG).show()
-                        } catch (e: Throwable) {
-                            Log.e(TAG, "导出发生程序错误", e)
-                            Toast.makeText(
-                                context,
-                                "导出错误",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-                    }
-                }
-                HorizontalDivider(Modifier.padding(start = 64.dp), color = colors.outlineVariant)
-                ProfileAction(Icons.Outlined.FileDownload, "导入最近存档", "读取本应用最近导出的备份") {
-                    preview(null)
-                }
-                HorizontalDivider(Modifier.padding(start = 64.dp), color = colors.outlineVariant)
-                ProfileAction(Icons.Outlined.FolderOpen, "从文件导入",
-                    if (preparing) "正在校验存档…" else "迁移旧版数据，请先将 .otaku_backup 文件复制到下载目录") {
-                    if (!preparing && !isImporting) picker.launch(arrayOf("*/*"))
-                }
+                ProfileAction(Icons.Outlined.Settings, "设置", summary, onClick = onSettings)
             }
         }
     }
 }
 
 @Composable
-private fun SectionTitle(text: String) {
-    Text(text, Modifier.padding(start = 6.dp, top = 22.dp, bottom = 10.dp),
-        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-}
-
-@Composable
-private fun ProfileAction(icon: ImageVector, title: String, hint: String? = null, onClick: () -> Unit) {
+internal fun ProfileAction(icon: ImageVector, title: String, hint: String? = null, enabled: Boolean = true, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).clickable(onClick = onClick)
+    Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).clickable(enabled = enabled, onClick = onClick)
         .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {

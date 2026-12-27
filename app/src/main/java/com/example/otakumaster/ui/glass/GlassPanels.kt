@@ -161,7 +161,8 @@ internal fun Modifier.softPanel(radius: Int = 22): Modifier {
 @Composable
 internal fun GlassPageBar(
     title: String, onBack: () -> Unit, enabled: Boolean = true,
-    modifier: Modifier = Modifier, compact: Boolean = false
+    modifier: Modifier = Modifier, compact: Boolean = false,
+    action: (@Composable () -> Unit)? = null
 ) {
     val source = LocalGlassSource.current
     val barSurface = if (source != null) rememberGlassSource() else null
@@ -175,8 +176,9 @@ internal fun GlassPageBar(
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回", Modifier.size(22.dp))
             }
         }
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+        Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
+        action?.invoke()
     }
 }
 

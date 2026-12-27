@@ -18,10 +18,27 @@ object BackupPaths {
         return SimpleDateFormat("yyyyMMdd_HHmm_SSS", Locale.US).format(Date(nowMillis))
     }
 
-    fun backupFileName(nowMillis: Long): String {
-        val ts = formatTimestamp(nowMillis)
-        return "OtakuMaster_${ts}.otaku_backup"
+    const val EXTENSION = ".otaku_backup"
+
+    fun defaultTitle(time: Long, type: BackupType): String {
+        val stamp = SimpleDateFormat("yyyy-MM-dd HH-mm", Locale.US).format(Date(time))
+        return "${type.label} $stamp"
     }
+
+    /** 本地输入与网络名称走同一校验，拒绝目录、控制字符和双向文本覆盖。 */
+    fun title(raw: String?): String? {
+        val value = raw?.trim() ?: return null
+        val name = if (value.endsWith(EXTENSION, true)) value.dropLast(EXTENSION.length).trim() else value
+        return name.takeIf {
+            it.isNotEmpty() && it.toByteArray().size <= 220 && !it.startsWith('.') && !it.endsWith('.') &&
+                !it.endsWith(EXTENSION, true) && it.none { c ->
+                    c.isISOControl() || c in "/\\:*?\"<>|" || c in '\u202a'..'\u202e' || c in '\u2066'..'\u2069'
+                }
+        }
+    }
+
+    fun requireTitle(raw: String): String = title(raw)
+        ?: throw BackupCorruptedException("名称无效，请缩短名称或去掉特殊符号")
 
     fun backupsDir(context: Context): File {
         val baseExternalDir = checkNotNull(context.getExternalFilesDir(null)) { "外部文件目录不可用" }
@@ -33,20 +50,16 @@ object BackupPaths {
      *
      * 说明：即使极端情况下发生同名（例如 nowMillis 被手动传入相同值），也会自动追加序号。
      */
-    fun uniqueBackupFile(context: Context, nowMillis: Long): File {
+    fun uniqueBackupFile(context: Context, nowMillis: Long, type: BackupType = BackupType.FULL,
+                         title: String? = null): File {
         val dir = backupsDir(context)
-        val baseName = backupFileName(nowMillis)
-
-        var candidate = File(dir, baseName)
-        if (!candidate.exists()) return candidate
-
-        val nameWithoutExt = baseName.removeSuffix(".otaku_backup")
-        var i = 1
-        while (true) {
-            candidate = File(dir, "${nameWithoutExt}_$i.otaku_backup")
-            if (!candidate.exists()) return candidate
-            i++
+        val base = title?.let(::requireTitle) ?: defaultTitle(nowMillis, type)
+        var candidate = File(dir, base + EXTENSION)
+        var index = 2
+        while (candidate.exists()) {
+            candidate = File(dir, "$base (${index++})$EXTENSION")
         }
+        return candidate
     }
 
     /**
@@ -59,7 +72,7 @@ object BackupPaths {
     }
 
     /**
-     * 查找 backups 目录下最近的一个备份文件（按 lastModified 倒序）。
+     * 只按存档内部的毫秒时间判断先后。
      *
      * 说明：
      * - 仅用于当前“测试导入：从本地文件夹直接导入最近存档”。
@@ -68,7 +81,9 @@ object BackupPaths {
     fun findLatestBackupFile(context: Context): File? {
         val dir = backupsDir(context)
         val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".otaku_backup", ignoreCase = true) } ?: return null
-        return files.maxByOrNull { it.lastModified() }
+        return files.mapNotNull { file ->
+            runCatching { file to BackupManifest.fromJsonString(BackupZip.readManifestJson(file)).createdAt.timestamp }.getOrNull()
+        }.maxByOrNull { it.second }?.first
     }
 }
 

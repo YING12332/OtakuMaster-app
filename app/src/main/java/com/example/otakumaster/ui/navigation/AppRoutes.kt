@@ -4,6 +4,8 @@ sealed class AppRoute(val route: String, val label: String) {
     data object Home : AppRoute("home", "首页")
     data object MiddlePage : AppRoute("middle_page", "中间页")
     data object Profile : AppRoute("profile", "我的")
+    data object Account : AppRoute("account", "云端账号")
+    data object Backups : AppRoute("backups", "存档")
     data object Settings : AppRoute("settings", "设置")
     data object HomeSortFilter : AppRoute("home_sort_filter", "排序与筛选")
     data object AddAnime : AppRoute("add_anime", "添加番剧")

@@ -27,6 +27,15 @@ import com.example.otakumaster.ui.screens.settings.asHomeWallpaper
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.otakumaster.ui.screens.home.HomeSortFilterScreen
 import com.example.otakumaster.ui.screens.profile.ProfileScreen
+import com.example.otakumaster.ui.screens.profile.AccountScreen
+import com.example.otakumaster.ui.screens.profile.BackupScreen
+import com.example.otakumaster.ui.screens.profile.AccountViewModel
+import com.example.otakumaster.OtakuMasterApp
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.otakumaster.ui.screens.settings.AppearanceViewModel
 import com.example.otakumaster.ui.screens.settings.SettingsScreen
 import com.example.otakumaster.ui.screens.add.AddAnimeScreen
@@ -107,9 +116,35 @@ fun AppNavHost(
                     .fillMaxSize()
             ) {
                 GlassPage(GlassLocation.Profile) {
-                    ProfileScreen(settings, onSettings = {
+                    ProfileScreen(settings, onAccount = {
+                        navController.navigate(AppRoute.Account.route) { launchSingleTop = true }
+                    }, onBackups = {
+                        navController.navigate(AppRoute.Backups.route) { launchSingleTop = true }
+                    }, onSettings = {
                         navController.navigate(AppRoute.Settings.route) { launchSingleTop = true }
                     })
+                }
+            }
+        }
+
+        composable(AppRoute.Backups.route) { entry ->
+            GlassPage(GlassLocation.Profile) {
+                BackupScreen {
+                    if (navController.currentBackStackEntry == entry) navController.popBackStack()
+                }
+            }
+        }
+
+        composable(AppRoute.Account.route) { entry ->
+            val app = LocalContext.current.applicationContext as OtakuMasterApp
+            val model = remember(entry) {
+                ViewModelProvider(entry, viewModelFactory {
+                    initializer { AccountViewModel(app.accounts) }
+                })[AccountViewModel::class.java]
+            }
+            GlassPage(GlassLocation.Profile) {
+                AccountScreen(model) {
+                    if (navController.currentBackStackEntry == entry) navController.popBackStack()
                 }
             }
         }

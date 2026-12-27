@@ -1,6 +1,14 @@
 package com.example.otakumaster
 
 import android.app.Application
+import com.example.otakumaster.data.network.AccountRepository
+import com.example.otakumaster.data.backup.BackupLibrary
+import com.example.otakumaster.data.network.api.BackupApi
+import com.example.otakumaster.data.network.AvatarCache
+import com.example.otakumaster.data.network.EncryptedSessionStore
+import com.example.otakumaster.data.network.NetworkModule
+import java.io.File
+import kotlinx.coroutines.launch
 import android.widget.Toast
 import androidx.room.withTransaction
 import com.example.otakumaster.data.db.OtakuDatabase
@@ -16,6 +24,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
 class OtakuMasterApp :Application(){
+    internal val backups by lazy {
+        BackupLibrary(this, accounts, NetworkModule.transferRetrofit.create(BackupApi::class.java))
+    }
+    internal val accounts by lazy {
+        AccountRepository(NetworkModule.accountApi, EncryptedSessionStore(File(noBackupFilesDir, "session.bin")),
+            AvatarCache(File(cacheDir, "private-avatar")))
+    }
     val database: OtakuDatabase
         get() = OtakuDatabase.get(this)
 
@@ -53,7 +68,8 @@ class OtakuMasterApp :Application(){
 
     override fun onCreate() {
         super.onCreate()
-        // 现在什么都不用做
-        // 以后可以在这里初始化日志、Repository、全局配置等
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        scope.launch { accounts.observeExpiry() }
+        scope.launch { backups.observeLogin() }
     }
 }
